@@ -1,10 +1,49 @@
-# Progress — 2026-12-08
+# Progress — 2026-12-09
 
 ## Current state
 
-Milestone 1 approved and Milestone 2 authorized by the user on 2026-12-08. Milestone 2 is implemented and verified for synthetic input; awaiting user review before Milestone 3. Existing uncommitted Milestone 1 work was preserved in the current dev/milestone-1 checkout. No commit, remote, push, or merge performed. No continuation scheduled.
+Image Quality Analyzer (Milestone 3) was resumed by the user, implemented, built, tested and reviewed. Awaiting delivery review before Camera Controls and Basic 3A (Milestone 4); do not implement the next milestone without approval.
 
-## Milestone 2 delivered
+Current branch: feature/image-quality-analyzer. The analyzer source/tests/docs are local changes, not committed or published yet. Preserve pre-existing AGENTS.md/progress/roadmap authorization notes. Milestones 1–2 remain published on GitHub main at 73e4f170d06508833a3d448125865b9ba7ce0344, repository https://github.com/aladinle/CameraDiagnosticLab.git. No new remote, push, merge, or automatic continuation was performed/scheduled during analyzer implementation.
+
+## Image Quality Analyzer delivered
+
+- Pure tested BGR8/ROI functions: 256-bin gray histogram, mean/min/max/population spatial standard deviation, inclusive <=5/>=250 clipping indicators, ksize=1 Laplacian variance with ROI-isolated reflect101 border.
+- Separate analyzer worker, at most one pending request, immutable current/reference/result ownership, analysis errors independent of capture, and stopped-frame ROI recalculation.
+- Numeric/drag ROI selection, cyan computed versus orange pending ROI, frozen before-reference, aspect-correct before/after display, matching-geometry mean/sharpness deltas.
+- Static gray plus deterministic seeded Gaussian noise (sigma 0..32 DN), explicitly synthetic, without dynamic in-image overlay.
+- Controlled 32-unique-observed-frame temporal variation via per-pixel Welford sample variance; bounded accumulator memory, user acknowledgment, cancellation on geometry/run changes, and clear limitations.
+- Async export of current/reference original PNGs, capture metadata and analysis.json with all histogram bins, metrics, ROI, identity/settings, comparison geometry/deltas, temporal sample span/errors, acknowledgment and definitions. Webcam synthetic settings and unused moving-bars noise settings are null.
+- Updated README, architecture, roadmap, metrics definitions, learning journal, investigation evidence and dependency notices. No new dependency; same pinned versions/licenses.
+
+## Verification actually performed
+
+- Release build succeeded with the existing VS 2026/OpenCV/vcpkg configuration. MSBuild needed execution outside the sandbox for Windows SDK registry reads, as before.
+- Final full CTest: 4/4 passed in 9.58s: core 2.22s, pipeline 1.26s, pipeline_soak 5.49s, analysis 0.60s. A subsequent small UI reference-pointer release change was built and GUI-smoke tested; test/core binaries did not change.
+- Final real-window analyzer smoke: 63 renders, 32 distinct frames; ROI/reference/32-sample temporal measurement/PNG/JSON and clean shutdown, exit 0.
+- Strict Python JSON validation passed for final smoke export: ROI [32,32,128,128], histogram total 16384, complete 32 samples, temporal RMS 8.00187135544 DN versus simulated sigma 8. PNG dimensions/current-reference artifact existence were also checked on the equivalent preceding product build.
+- Interactive computer-use checks: live histogram/metrics, Stop, drag ROI on stopped frame 219 to [94,121,119,119], recalculation, Keep as before, Before/after tab, export, and clean close. Parsed artifact confirms 14161 ROI pixels and both identities/deltas. No webcam capture was attempted.
+- Independent review checked formulas, thread safety, bounds, ownership, error/report handling, tests, and documentation. Fixed ROI overlay/result mismatch, initial preview regression, unused synthetic settings, NaN-test false positive, and cached reference ownership; architecture diagram corrected. Reviewer found no additional metrics/report issue after follow-up.
+- Investigation: docs/investigations/003-image-quality-analyzer.md. Final whitespace/encoding checks cover tracked and newly created source/docs, with original third-party license texts preserved.
+
+## Remaining limits
+
+- Physical webcam success, controls, unplug/reconnect, and hung-driver cancellation are still unverified; previous DirectShow/filesystem limitations remain.
+- Gray metrics operate on decoded code values, not linear luminance, raw sensor data, or calibrated saturation thresholds. Sharpness is texture/noise/scale dependent; temporal variation is not isolated sensor noise.
+- Static-scene confirmation is user acknowledgment, not automatic scene verification. Sampling uses unique analyzed/observed frames and may skip IDs. Pending-analysis replacements are application/configuration events, not camera/transport losses.
+- Before/after geometry matching does not prove matching scene, illumination or camera settings. Reports retain both source identities and limitations.
+- No automatic camera controls/3A, product diagnostic CLI, history/SQLite, video-file input, multi-camera support, Linux/embedded or driver work was added.
+- Source/worker/graphics resource evidence is bounded; no claim of indefinite or hardware stability. Exports are unique bundles but not crash-atomic.
+
+## Exact next task
+
+Wait for user review of Image Quality Analyzer. If fixes are requested, stay on feature/image-quality-analyzer. Only after explicit approval begin Camera Controls and Basic 3A (Milestone 4), starting with actual backend control discovery/units/support evidence. Publishing/merging analyzer changes requires user direction; the earlier merge/push request covered the then-existing Milestone 1–2 baseline.
+
+## Historical foundation evidence
+
+The following records earlier milestone delivery; current state and next task above take precedence.
+
+### Milestone 2 delivery record (historical)
 
 - Separate capture/source, queued processing, UI/display, and snapshot/reporting responsibilities. Capture worker owns source open/read/destruction and joins its processing worker before terminal state.
 - Three-frame FIFO with oldest-waiting eviction; latest processed-frame mailbox with explicit UI pickup/submission. Immutable BGR ownership and worker RGB conversion retained.
@@ -14,7 +53,7 @@ Milestone 1 approved and Milestone 2 authorized by the user on 2026-12-08. Miles
 - Executables set cv::setNumThreads(1) before workers, avoiding OpenCV's nested Concurrency processing pool. Core embedding callers own this global policy.
 - Updated instructions, roadmap, architecture, learning, dependency notices (no new packages), and evidence investigation.
 
-## Verification actually run for Milestone 2
+### Milestone 2 verification (historical)
 
 - Installed CMake/CTest 4.3.0, VS 2026/MSVC and existing pinned vcpkg dependencies inspected; reused the previous build/dependency installation. MSBuild required elevated execution for Windows SDK registry reads, as in M1.
 - CMake regenerated successfully; final Release compilation succeeded.
@@ -25,13 +64,13 @@ Milestone 1 approved and Milestone 2 authorized by the user on 2026-12-08. Miles
 - Native visual check confirmed Milestone 2 diagnostics layout. Further interactive checks were interrupted by user input/window closure; no full manual M2 interaction pass or successful webcam preview claimed.
 - git diff --check ran without errors; because files are still untracked, this command alone does not check their complete contents. Source and documentation were separately inspected.
 
-## Review and corrections
+### Milestone 2 review (historical)
 
 Independent static review and follow-up checked thread ownership, cleanup, error/lifecycle paths, accounting, UI semantics, and tests. Fixed scheduler-dependent exact queue tests, separated queue timestamp from capture-copy cost, and included algorithm directly. Reviewer verified corrections and the final startup threading policy, and found no further actionable code issue. Owner review checked final code/docs and runtime resource findings.
 
 The first two 30-second resource attempts failed assumptions about default OpenCV runtime handle counts even though final counts returned near baseline. Build logs showed Concurrency backend. Selected serial OpenCV operations within the existing application workers; final CTest and 30-second checks pass. The resource check samples handles after every joined cycle and reports active peaks separately. Full observations, hypotheses, interventions, results, and limitations are recorded in investigations/002-pipeline-reliability.md.
 
-## Remaining limitations
+### Milestone 2 limitations at delivery (historical)
 
 - Physical webcam success, unplug/reconnect, backend-specific recovery and hung-driver shutdown remain unverified. DirectShow open/read cannot be portably cancelled with a guaranteed deadline; Start recovery requires the old operation to return first.
 - Application skips cannot establish camera/transport losses. Display latency ends at CPU rendering submission and excludes swap/compositor/scanout; timestamps do not mark exposure. No automatic reconnect or device discovery.
@@ -39,9 +78,6 @@ The first two 30-second resource attempts failed assumptions about default OpenC
 - Startup DPI only; cross-monitor scaling deferred. Saves are not crash-atomic; blocked filesystem I/O may delay close.
 - No Milestone 3 image-quality metrics, 3A, diagnostic product CLI/fault controls, SQLite/history, or Linux/embedded implementation added.
 
-## Exact next task
-
-Wait for user review of Milestone 2. Only after explicit approval, read AGENTS.md and this note, inspect processing/capture/tests, and implement Milestone 3 deterministic image metrics with documented assumptions. Do not begin Milestone 3 before approval.
 
 ## Previous milestone evidence
 

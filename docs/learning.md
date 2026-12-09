@@ -52,3 +52,30 @@ The executables set cv::setNumThreads(1) before creating workers. This controls 
 The Windows soak test warms allocator/thread caches, cycles synthetic acquisition and processing, checks counter/queue invariants, and samples private memory/handles. It permits a 32 MiB warmed private-memory increase, at most two extra handles after every joined cycle. Active handle peaks are reported without a fixed threshold because runtime worker resources may vary during work. These tolerances handle runtime caching and transient worker handles; they are explicit checks, not guarantees. Source destructor/thread-affinity assertions and weak references add direct cleanup evidence beyond memory snapshots.
 
 Exercise: run pipeline_tests.exe --soak-seconds 30 and compare baseline/peak/final resources. Questions: Why warm up before sampling? Why can private memory stay above baseline without proving a leak? Why does a clean synthetic shutdown fail to establish shutdown safety for a hung camera driver?
+
+
+## Session 7 (~2 hours): Image Quality Analyzer — known-image measurements
+
+Feature: histogram, brightness, clipping and a documented sharpness indicator. Convert BGR8 to gray code values, count bins and fixed inclusive clipping thresholds, then compute mean/population standard deviation and variance of a four-neighbor Laplacian. ROI gray pixels are copied before filtering so boundaries use only ROI content. No heavy calculation runs on the UI.
+
+The 0..255 ramp has one count in every histogram bin, mean 127.5, and population variance 65535/12. Both clipping indicators count six bins at the fixed thresholds, or 2.34375%. A 2x2 alternating black/white checker has Laplacian values +/-1020 under reflect101 boundaries, hence variance 1040400. Uniform images have zero Laplacian variance. Tests also cover one-pixel/strided ROIs, isolated borders, BGR red-to-gray conversion and invalid inputs.
+
+Exercise: compare a flat gray synthetic scene at sigma 0 and sigma 16. Observe sharpness and spatial standard deviation without changing the scene's geometry. Questions: Why can adding noise increase a sharpness score? Why is a mean code value not physical luminance? Can grayscale clipping detect every saturated red channel?
+
+## Session 8 (~2 hours): asynchronous ROI and before/after evidence
+
+Feature: drag/numeric ROI selection, frozen reference, matching results and exported metrics. A separate analyzer worker accepts one pending request and replaces stale pending work. A shared immutable frame stays alive while analysis/export reads it. The result owns the exact frame, ROI and reference that produced its numbers. Preview waits for that result; it never pairs new pixels with old measurements. Cyan outlines computed ROI; orange selection is pending. Changing ROI on a stopped frame schedules new analysis without restarting capture.
+
+Keep as before retains one immutable reference. Both metric sets are evaluated using the same requested ROI; numeric deltas require matching geometry. Matching geometry still cannot establish matching illumination or camera settings. Tests compare known gray levels 100 and 102 (mean delta +2), verify worker recovery from invalid ROI, retained pixels, and reference PNG/JSON output. Reports use a classic numeric locale, escaped strings, explicit source settings and unique capture bundles; failed bundle creation is cleaned up. Review caught and corrected an initial ROI/result overlay mismatch, possible first-preview ID regression, and unapplied synthetic metadata on webcam/moving-bars inputs.
+
+Exercise: Stop a frame, select a bright ROI, Keep as before, then move the ROI and inspect both computed metric sets and exported ROI coordinates. Questions: Why must results own frame identity and ROI together? Why is an analysis-request replacement not necessarily a lost camera frame? Why does a before/after delta require experimental controls beyond matching dimensions?
+
+## Session 9 (~2 hours): controlled temporal variation
+
+Feature: seeded static synthetic noise and a 32-observed-frame experiment. Per-pixel Welford accumulation removes constant spatial scene texture from temporal variance. The result is sqrt(mean pixel sample variance), not the spatial standard deviation of one frame. Two ROI-sized float64 arrays bound accumulation memory regardless of sample count; no history of 32 full images is retained. Only unique increasing frame IDs count. ROI/run/resolution changes or withdrawn user confirmation cancel the experiment.
+
+Static textured frames repeat unchanged and must yield temporal RMS zero even though spatial standard deviation is positive. Alternating levels 100 and 102 over 32 samples yield RMS sqrt(32/31). The controlled synthetic sequence at nominal sigma 8 yields approximately 8 DN; quantization/clipping and finite sampling matter. The noise-free sigma-0 source is an important control. Temporal change in a real webcam also includes motion, flicker, auto controls, compression and ISP processing. The checkbox records a user assertion; the application does not verify physical scene stability or isolate sensor noise.
+
+Exercise: run Static gray + simulated noise at sigma 0, then 8, keeping the same ROI; collect/export 32 frames for each. Predict both temporal RMS and brightness before inspecting results. Questions: Why does repeating the same frame ID not provide another noise sample? What camera/scene variables must be fixed before interpreting temporal variation? What evidence would distinguish ISP temporal denoising from lower raw sensor noise?
+
+Detailed formulas and limitations are in docs/metrics.md. Image Quality Analyzer completion awaits user review; Camera Controls and Basic 3A remains unapproved.

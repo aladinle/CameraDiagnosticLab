@@ -2,6 +2,8 @@
 #include <opencv2/imgcodecs.hpp>
 #include <atomic>
 #include <fstream>
+#include <locale>
+#include <cmath>
 #include <stdexcept>
 #include <vector>
 
@@ -10,6 +12,9 @@ std::filesystem::path save_snapshot(const Frame& frame, const std::filesystem::p
     if (directory.empty()) throw std::runtime_error("Choose an output directory first.");
     if (frame.bgr.empty() || frame.bgr.type() != CV_8UC3)
         throw std::runtime_error("No valid BGR frame available to save.");
+    if (frame.source.kind==SourceKind::Synthetic && frame.source.scene==SyntheticScene::StaticNoise &&
+        (!std::isfinite(frame.source.noise_sigma) || frame.source.noise_sigma<0 || frame.source.noise_sigma>32))
+        throw std::invalid_argument("Invalid static synthetic noise sigma in snapshot.");
     std::filesystem::create_directories(directory);
     static std::atomic<unsigned long long> sequence{0};
     const auto ticks = std::chrono::duration_cast<std::chrono::microseconds>(
@@ -31,11 +36,21 @@ std::filesystem::path save_snapshot(const Frame& frame, const std::filesystem::p
         png.close();
         std::ofstream metadata(bundle / "metadata.json");
         metadata.exceptions(std::ios::badbit | std::ios::failbit);
+        metadata.imbue(std::locale::classic());
         metadata << "{\n  \"source\": \""
                  << (frame.source.kind == SourceKind::Synthetic ? "synthetic" : "webcam")
                  << "\",\n  \"synthetic\": " << (frame.source.kind == SourceKind::Synthetic ? "true" : "false")
                  << ",\n  \"injected_faults\": [],\n  \"camera_index\": " << frame.source.camera_index
-                 << ",\n  \"frame_id\": " << frame.id
+                 << ",\n  \"synthetic_settings\": ";
+        if (frame.source.kind==SourceKind::Synthetic) {
+            metadata << "{\"scene\":\"" << (frame.source.scene==SyntheticScene::StaticNoise ? "static_gray_noise" : "moving_bars")
+                << "\",\"configured_sigma_dn\":";
+            if (frame.source.scene==SyntheticScene::StaticNoise)
+                metadata << frame.source.noise_sigma << ",\"seed\":" << frame.source.seed;
+            else metadata << "null,\"seed\":null";
+            metadata << '}';
+        } else metadata << "null";
+        metadata                 << ",\n  \"frame_id\": " << frame.id
                  << ",\n  \"width\": " << frame.bgr.cols << ",\n  \"height\": " << frame.bgr.rows
                  << ",\n  \"capture_monotonic_ns\": "
                  << std::chrono::duration_cast<std::chrono::nanoseconds>(frame.captured_at.time_since_epoch()).count()

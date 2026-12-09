@@ -1,6 +1,7 @@
 #include "workbench/capture.hpp"
 #include "workbench/processing.hpp"
 #include <algorithm>
+#include <cmath>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/videoio.hpp>
 #include <stdexcept>
@@ -20,12 +21,28 @@ cv::Mat synthetic_frame(std::uint64_t index) {
                 cv::FONT_HERSHEY_SIMPLEX, 0.8, {255,255,255}, 2);
     return image;
 }
+cv::Mat synthetic_noise_frame(std::uint64_t index, double sigma, std::uint64_t seed) {
+    if (!std::isfinite(sigma) || sigma < 0 || sigma > 32)
+        throw std::invalid_argument("Synthetic noise sigma must be finite and in 0..32 DN.");
+    cv::Mat gray, values(480,640,CV_32F);
+    cv::RNG rng((seed ^ (index * 0x9e3779b97f4a7c15ULL)) | 1ULL);
+    rng.fill(values, cv::RNG::NORMAL, 128.0, sigma);
+    values.convertTo(gray, CV_8U);
+    cv::Mat bgr; cv::cvtColor(gray, bgr, cv::COLOR_GRAY2BGR);
+    return bgr; // No changing text overlay inside the measurement scene.
+}
 namespace {
 class SyntheticSource final : public CaptureSource {
     std::uint64_t index_ = 0;
+    SourceConfig config_;
 public:
+    explicit SyntheticSource(SourceConfig config) : config_(config) {}
     void open() override { index_ = 0; }
-    cv::Mat read() override { return synthetic_frame(index_++); }
+    cv::Mat read() override {
+        const auto index = index_++;
+        return config_.scene == SyntheticScene::StaticNoise ?
+            synthetic_noise_frame(index, config_.noise_sigma, config_.seed) : synthetic_frame(index);
+    }
 };
 class WebcamSource final : public CaptureSource {
     int index_;
@@ -54,7 +71,7 @@ public:
 };
 }
 std::unique_ptr<CaptureSource> make_source(SourceConfig config) {
-    if (config.kind == SourceKind::Synthetic) return std::make_unique<SyntheticSource>();
+    if (config.kind == SourceKind::Synthetic) return std::make_unique<SyntheticSource>(config);
     return std::make_unique<WebcamSource>(config.camera_index);
 }
 }

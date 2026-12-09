@@ -1,6 +1,6 @@
 # Camera Diagnostics and Image Tuning Workbench
 
-A C++17 desktop camera learning lab. Milestones 1–2 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata. No Qt, new hardware, Python packages, or SQLite required.
+A C++17 desktop camera learning lab. Milestones 1–3 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata, ROI image metrics, before/after comparison, and controlled temporal variation measurements. No Qt, new hardware, Python packages, or SQLite required.
 
 ## Windows prerequisites
 
@@ -26,25 +26,43 @@ if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
 
 For VS 2022 use a fresh build folder and generator `Visual Studio 17 2022`; that combination has not been verified here. Do not change generators inside an existing build folder. vcpkg manifest mode is still used for the explicit install; `VCPKG_MANIFEST_INSTALL=OFF` only prevents CMake repeating that step. On a new machine clone microsoft/vcpkg into C:\vcpkg and run its bootstrap-vcpkg.bat first. The baseline in the manifest must exist in that checkout.
 
-Optional real-window smoke test (automatically starts synthetic input, saves a PNG, requires advancing video, then closes):
+Optional real-window analyzer smoke test (starts static synthetic noise, analyzes a 128x128 ROI, keeps a reference, collects 32 distinct observed frames, exports PNG/JSON, then closes):
 ```powershell
 .\build\Release\camera_workbench.exe --smoke-test
 ```
 Headless-only build: append `-DWORKBENCH_BUILD_GUI=OFF` to configure in a separate build directory. Core CTest needs no OpenGL context or camera. vcpkg copies runtime DLLs beside the executables during the build.
 
-## Using the viewer
+## Using the viewer and Image Quality Analyzer
 
-Select Synthetic, then Start capture. Bars and a moving target reset deterministically on restart. Stop retains the last image, labeled as such. Source selection is disabled until capture stops. Webcam uses a numeric device index and Windows DirectShow; discovery and controls belong to later milestones. Camera resolution is backend-selected and shown from actual frames.
+Select Synthetic and a scene, then Start capture. Moving color bars reset deterministically on restart. Static gray + simulated noise produces independent seeded Gaussian samples around code value 128, with sigma 0..32 DN and seed 12345. No changing text overlay is placed inside this measurement scene. Stop retains the last image, labeled as such. Source selection is disabled until capture stops. Webcam uses a numeric device index and Windows DirectShow; discovery and controls belong to later milestones. Camera resolution is backend-selected and shown from actual frames.
 
-Enter a UTF-8 output directory (relative paths use the process working directory), then Save still PNG. The save runs asynchronously; one save may be pending. Each capture gets a unique subdirectory containing `frame.png` and `metadata.json`. PNG uses original-resolution BGR pixels, independent of preview scaling. Metadata identifies synthetic/webcam, no injected faults, frame ID, dimensions, run ID, monotonic read/enqueue/processing times, timestamp meaning, and save wall-clock time. Monotonic values are meaningful within a running system and are not calendar timestamps. Output directory is editable per run; no settings database yet.
+Enter a UTF-8 output directory (relative paths use the process working directory), then Export PNG + metrics JSON. The save runs asynchronously; one save may be pending. Each capture gets a unique subdirectory containing `frame.png`, `metadata.json`, `analysis.json`, and `reference.png` when a reference exists. PNG uses original-resolution BGR pixels, independent of preview scaling. Metadata identifies synthetic/webcam, no injected faults, frame ID, dimensions, run ID, monotonic read/enqueue/processing times, timestamp meaning, and save wall-clock time. Monotonic values are meaningful within a running system and are not calendar timestamps. Output directory is editable per run; no settings database yet.
+
+## Image measurements
+
+The left panel reports the analyzed run/frame and ROI, a 256-bin grayscale histogram, mean/min/max/population spatial standard deviation, inclusive shadow <=5 and highlight >=250 percentages, and Laplacian variance. These are 8-bit OpenCV grayscale code-value measurements, not linear luminance or per-color-channel saturation detection. High Laplacian variance can result from detail OR noise; it is not a universal quality score.
+
+Enable Use ROI and enter x/y/width/height, or drag on the Current preview. Input boxes clamp to the frame; core functions strictly reject invalid rectangles. Cyan outlines the ROI actually measured; orange indicates a requested selection while the worker catches up. The displayed frame, metrics and exported report belong to the same completed analysis request. ROI changes also recalculate a stopped frame.
+
+Keep as before retains one immutable reference. The Before / after tab shows reference/current images side by side; both metric sets use the same requested ROI. Mean/sharpness deltas appear when geometry matches. Matching geometry is not proof of identical scene or settings: hold illumination, viewpoint, camera controls, and ROI fixed when making comparisons. Clear before releases the selected reference after pending analysis/report work finishes.
+
+To measure controlled temporal variation:
+1. Choose Static gray + simulated noise and Start, or use a physically fixed webcam scene with stable settings.
+2. Scroll the left panel to Controlled temporal variation. Confirm Scene and camera settings held fixed; this records your acknowledgment, not an automatic verification.
+3. Measure 32 observed frames. The worker computes per-pixel temporal sample variance, then reports the square root of its spatial average. Duplicate frame IDs do not count again. ROI, resolution or run changes cancel the measurement. Collection requires distinct frames and pauses if no new analysis frames arrive.
+4. Export after completion. For synthetic sigma 8 DN, expect approximately 8 DN temporal RMS (quantization/clipping can affect agreement). With sigma zero the scene is constant and temporal RMS is zero.
+
+Scene motion, flicker, auto-exposure/white-balance changes, compression, and temporal denoising all affect this statistic. It is not an isolated sensor-noise characterization. Moving-bars synthetic input is disabled for the controlled noise button. Histograms are counts; display requests may be skipped while busy without changing the definition of the sampled frames.
+
+`analysis.json` exports source/scene settings actually applied, run/frame identity, ROI, all histogram bins/metrics, reference metrics and geometry checks/deltas, temporal sample span/result/errors, user acknowledgment and limitations. Webcam synthetic settings are null; moving-bars noise sigma/seed are null because they are unused. The bundle contains the analyzed original-resolution pixels, not a screenshot. Analysis errors do not stop capture. See docs/metrics.md for exact formulas and assumptions.
 
 ## Pipeline diagnostics and tests
 
-Capture, processing, and graphics run on distinct threads. The executables set OpenCV to one internal thread at startup, so image operations stay within the application workers rather than starting nested processing pools. The capture-to-processing FIFO holds three waiting frames and drops the oldest waiting frame on overflow. A latest-frame mailbox feeds the UI. Counters distinguish processing overflow, mailbox replacements before UI pickup, and stop/error discards. Hardware and transport losses are unknown. Per-run IDs and steady-clock timestamps reset/group frames when restarting.
+Capture, RGB preparation, image analysis, and graphics use separate threads. The executables set OpenCV to one internal thread at startup, so image operations stay within the application workers rather than starting nested processing pools. The capture-to-processing FIFO holds three waiting frames and drops the oldest waiting frame on overflow. A latest-frame mailbox feeds the UI. Counters distinguish processing overflow, mailbox replacements before UI pickup, and stop/error discards. Hardware and transport losses are unknown. Per-run IDs and steady-clock timestamps reset/group frames when restarting.
 
 Timing shows queue residence, RGB conversion, read-to-processed, and read-to-CPU-display-submission latency. The last includes copy/queue/processing/UI work but excludes swap, compositor, scanout, and exposure. Values are latest samples; see docs/architecture.md for exact definitions and accounting. On a returned capture error, check/reconnect the source and press Start capture to reopen it. Automatic reconnect and stable hardware device IDs are not implemented.
 
-CTest runs core checks, deterministic pipeline overflow/stop/recovery/failure checks, and a five-second warmed synthetic resource soak. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
+CTest runs four cases: core checks; deterministic pipeline overflow/stop/recovery/failure checks; a five-second warmed synthetic resource soak; and exact image metrics, ROI, temporal controls, worker recovery, comparison and export tests. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
 
 For a longer local test (test executable only; allowed duration 1–600 seconds):
 ```powershell
@@ -60,4 +78,4 @@ For a longer local test (test executable only; allowed duration 1–600 seconds)
 - Full manifest dependency licenses are under vcpkg_installed/x64-windows/share. Do not redistribute only this README as license compliance.
 - OpenCV pkg-config failure with a download path containing spaces: use vcpkg's standard C:\vcpkg\downloads cache. See docs/investigations/001-dependency-setup.md.
 
-See docs/architecture.md, docs/learning.md, docs/roadmap.md, and docs/progress.md. Milestone 3 requires review approval; no background continuation is scheduled.
+See docs/architecture.md, docs/learning.md, docs/roadmap.md, and docs/progress.md. Camera Controls and Basic 3A (Milestone 4) requires review approval; no background continuation is scheduled.

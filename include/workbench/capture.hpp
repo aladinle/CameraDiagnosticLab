@@ -14,7 +14,14 @@
 namespace workbench {
 using Clock = std::chrono::steady_clock;
 enum class SourceKind { Synthetic, Webcam };
-struct SourceConfig { SourceKind kind = SourceKind::Synthetic; int camera_index = 0; };
+enum class SyntheticScene { MovingBars, StaticNoise };
+struct SourceConfig {
+    SourceKind kind = SourceKind::Synthetic;
+    int camera_index = 0;
+    SyntheticScene scene = SyntheticScene::MovingBars;
+    double noise_sigma = 8;
+    std::uint64_t seed = 12345;
+};
 struct Frame {
     cv::Mat bgr; // Owned copy. Immutable after publication (including shallow Mat aliases).
     std::uint64_t id = 0;
@@ -34,6 +41,7 @@ public:
 };
 std::unique_ptr<CaptureSource> make_source(SourceConfig config);
 cv::Mat synthetic_frame(std::uint64_t index);
+cv::Mat synthetic_noise_frame(std::uint64_t index, double sigma, std::uint64_t seed);
 enum class CaptureState { Stopped, Starting, Running, Stopping, Error };
 const char* state_name(CaptureState state);
 struct PipelineStats {

@@ -30,3 +30,7 @@ Dependency versions were read from the local pinned port manifests and confirmed
 Milestone 2 (2026-12-08): dependency versions/features are unchanged. Pipeline resource tests additionally use Windows SDK process-memory/handle APIs (Psapi); these are system APIs, with no new vendored package.
 
 Additional official API reference consulted for Milestone 2: [OpenCV threading utilities](https://docs.opencv.org/4.9.0/db/de0/group__core__utils.html), checked against installed 4.12 headers. Executables set the process-wide OpenCV operation thread count before starting application workers.
+
+Image Quality Analyzer (2026-12-09) uses the same pinned dependency versions and licenses. No plotting, JSON, testing, or database package was added. OpenCV core/imgproc/imgcodecs provide grayscale, statistics, Laplacian, deterministic RNG, and PNG encoding. JSON reports use a small local writer for the fixed report schema.
+
+Official API references checked for metric definitions: [OpenCV image filtering/Laplacian](https://legacy-docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html), [color conversions](https://github.com/opencv/opencv/blob/4.12.0/modules/imgproc/doc/colors.markdown), and installed OpenCV 4.12 headers. Exact parameter/border choices and limitations are documented in docs/metrics.md and verified using known images.

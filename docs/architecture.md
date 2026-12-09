@@ -1,17 +1,25 @@
-# Architecture — Milestone 2
+# Architecture — Image Quality Analyzer
 
 ## Components and flow
 
 `capture_sources.cpp` implements `CaptureSource::open/read`: deterministic synthetic input and optional OpenCV webcam capture (DirectShow on Windows). A source is opened, read, and destroyed on its capture worker. An injected source is transferred from the owner before first use. The non-Windows CAP_ANY branch is not a validated Linux backend.
 
-`CaptureSession` coordinates capture and processing workers. `processing.cpp` prepares packed RGB8 without any OpenGL dependency. `main.cpp` owns the window/context, texture, and ImGui UI. `snapshot.cpp` writes original BGR PNG plus JSON evidence. Diagnostics currently live in headless tests; production diagnostic CLI and persistence belong to later milestones.
+`CaptureSession` coordinates capture and processing workers. `processing.cpp` prepares packed RGB8 without any OpenGL dependency. `main.cpp` owns the window/context, textures, and ImGui UI. `snapshot.cpp` writes original BGR PNG plus capture metadata; `report.cpp` packages image metrics and comparison evidence. `metrics.cpp` implements pure image calculations and bounded temporal accumulation; `AnalysisSession` in analysis.cpp owns its separate worker. Diagnostics currently live in headless tests; production diagnostic CLI and persistence belong to later milestones.
 
 ```text
-Capture worker                    Processing worker                 Main/context thread
-open/read -> BGR clone -> [3 waiting frames, FIFO] -> RGB conversion -> [latest mailbox] -> texture/ImGui
-                         full: evict oldest waiting                  replace unacquired
-                                                                                |
-                                                                        one async PNG save
+capture worker -> [3 waiting BGR frames] -> RGB worker -> [latest processed mailbox]
+                    oldest-waiting eviction                         |
+                                                              UI pickup
+                                                                   |
+                                               [1 pending analysis request]
+                                                                   |
+                                                       analyzer worker
+                                                                   |
+                                                       [latest result]
+                                                                   |
+                                                      texture / ImGui
+                                                                   |
+                                                      one async export
 ```
 
 At executable startup, call cv::setNumThreads(1) before any workers to keep OpenCV operations serial inside the application workers. This avoids an additional OpenCV Concurrency runtime pool; it does not prevent graphics/drivers/OS services from using threads. The library itself does not mutate this global setting, so an embedding caller owns the startup policy.
@@ -70,3 +78,16 @@ OpenCV DirectShow open/read cannot be portably interrupted with a guaranteed dea
 All GLFW, ImGui and OpenGL calls stay on the main/context thread. RGB is packed on the processing worker; upload sets unpack alignment one and restores it. Texture storage changes only with dimensions, using subimage updates otherwise. Images fit available space at their original aspect ratio. Texture/ImGui cleanup precedes window/context destruction. Startup monitor DPI is applied; cross-monitor dynamic scaling remains deferred.
 
 One async save retains an immutable frame and copied path; further saves are disabled while pending. Unique capture subdirectories contain original-resolution PNG plus source/fault labels, run/frame identity, read/enqueue/process monotonic timestamps, timestamp meaning, and save wall-clock time. Display timing is not included in a frame report because it belongs to a later UI event. All direct Frame fixtures should set timestamps when timing evidence is desired; default zero values mean unavailable. Failure removes only the bundle reserved by that call. Saves are not crash-atomic.
+
+
+## Image Quality Analyzer extension
+
+The M2 capture/RGB pipeline remains independent. The owner/UI acquires a frame and submits a shared immutable pointer to AnalysisSession along with requested ROI, optional reference, a noise-request token, and user static-scene acknowledgment. No grayscale, Laplacian, temporal accumulation or PNG encoding runs on the UI. The analysis queue is a single pending request; a new request replaces it and increments replaced_requests. Configuration-only replacements can count, so this counter is neither a captured-frame loss count nor hardware evidence.
+
+The analyzer owns one in-flight request, one pending request, one latest result, a cached reference metric set, and one TemporalNoise accumulator. Results own the exact frame/reference pointers and parameters they describe. The UI renders those result images rather than mixing latest-capture pixels with older metrics. Until the first result arrives it shows a waiting message, preventing preview IDs from moving backward. Reference caching reuses metrics for the same reference pointer and ROI; all published pixels remain immutable. Recalculation of a stopped frame uses the same mechanism. Invalid ROI/image returns an analysis error while capture continues.
+
+TemporalNoise stores two CV_64F ROI-sized matrices (per-pixel mean and M2), plus temporary calculation buffers; it never stores a 32-frame history. Welford updates accept only increasing unique frame IDs within one run/ROI/image size. Completion at 32 samples releases accumulation matrices and retains scalar evidence. Run/ROI/size changes or withdrawn confirmation cancel it. Sampled frames are UI-observed/analyzed frames and may be nonconsecutive; first/last IDs are exported. A new request token resets collection. Motion/stability is not automatically verified.
+
+The UI holds one before reference; old references can remain briefly alive in the bounded in-flight/pending/latest result and pending export. Each export retains one immutable AnalysisResult, preserving its own current/reference images, metrics, ROI and noise sample evidence even if the user changes selection. The report uses a unique snapshot bundle and removes only that bundle on failure. It serializes explicit definitions and limitations, with escaped error strings and classic-locale finite output from calculated metrics. Unused synthetic settings are null; applied static-noise sigma is validated. These are artifact reports, not a persistence/history subsystem.
+
+Main-thread texture upload/context cleanup is unchanged. An additional reference texture is reused until shutdown. Requested ROI is orange while pending; computed ROI is cyan and comes from the corresponding result. The display-submission timer now includes analysis waiting for the shown frame, while capture processing_ms continues to describe RGB preparation only. The analysis worker joins during shutdown before frame/graphics owners are destroyed. It has no hardware calls; shutdown waits for the current finite calculation. The existing camera-driver and filesystem blocking limitations remain.
