@@ -1,0 +1,32 @@
+# Third-party notices
+
+Selected by vcpkg baseline `80a18bee6a2dc9a56618d7743061ce3bf1adeeec`, x64-windows, verified 2026-10-30. Full installed copyright/license texts are copied into third_party/licenses/ and must accompany redistribution. This inventory does not replace their terms.
+
+| Component | Selected version | License / attribution | Use |
+|---|---|---|---|
+| Dear ImGui | 1.92.7 | MIT; Copyright 2014-2026 Omar Cornut; bundled stb notices in license text | UI + GLFW/OpenGL3 backends |
+| GLFW | 3.4, port revision 1 | zlib/libpng-style (SPDX Zlib); Marcus Geelnard, Camilla Lowy and contributors | Window/context/input |
+| OpenCV | 4.12.0, port revision 1 | Apache-2.0; OpenCV team/contributors; bundled component terms in notice | BGR capture, conversion, PNG |
+| libpng | 1.6.56 | libpng-2.0; PNG reference library authors | PNG codec |
+| zlib | 1.3.1 | Zlib; Jean-loup Gailly and Mark Adler | Compression |
+| vcpkg-cmake | 2024-04-23 | MIT; Microsoft | Build helper |
+| vcpkg-cmake-config | 2024-05-23 | MIT; Microsoft | Build helper |
+| vcpkg-get-python-packages | 2025-04-05 | MIT; Microsoft | Build helper |
+
+OpenGL is supplied by the operating system/graphics driver; it is not vendored. MSVC, Windows SDK, CMake 4.3.0, Git, Python 3.11 and vcpkg are development prerequisites/tools, not application-shipped libraries. vcpkg may acquire additional build tools (7-Zip, Ninja, MSYS2/pkgconf) under their upstream terms; do not distribute the .deps directory or tool caches as an application package. No FFmpeg, Qt, SQLite, or Python runtime is linked by this milestone.
+
+OpenCV features deliberately selected: core, png, dshow, msmf. Linked modules: core, imgproc, imgcodecs, videoio; OpenCV may build required internal modules as well. Dear ImGui features: glfw-binding and opengl3-binding. GLFW is a direct dependency. Future dependency changes require refreshing this inventory and license copies.
+
+## Official documentation consulted
+
+- [vcpkg manifest tutorial](https://learn.microsoft.com/en-us/vcpkg/consume/manifest-mode) and [CMake integration](https://learn.microsoft.com/en-us/vcpkg/users/buildsystems/cmake-integration): manifest declares dependencies; toolchain integrates CMake. We explicitly install the manifest before configuration.
+- [Dear ImGui GLFW/OpenGL3 example](https://github.com/ocornut/imgui/blob/v1.92.7/examples/example_glfw_opengl3/main.cpp): backend initialization, render loop, DPI scaling, shutdown.
+- [GLFW 3.4 getting started](https://www.glfw.org/docs/3.4/quick.html): context ownership and termination.
+- [OpenCV VideoCapture](https://docs.opencv.org/4.10.0/d8/dfe/classcv_1_1VideoCapture.html): read failure/empty-frame handling; stable API documentation, checked against installed 4.12 headers.
+- [OpenCV licensing](https://opencv.org/license/): Apache-2.0 for modern OpenCV; full installed notice retained.
+
+Dependency versions were read from the local pinned port manifests and confirmed in vcpkg_installed/vcpkg/status after successful installation. They are selected reproducible versions, not a claim about latest upstream releases.
+
+Milestone 2 (2026-12-08): dependency versions/features are unchanged. Pipeline resource tests additionally use Windows SDK process-memory/handle APIs (Psapi); these are system APIs, with no new vendored package.
+
+Additional official API reference consulted for Milestone 2: [OpenCV threading utilities](https://docs.opencv.org/4.9.0/db/de0/group__core__utils.html), checked against installed 4.12 headers. Executables set the process-wide OpenCV operation thread count before starting application workers.

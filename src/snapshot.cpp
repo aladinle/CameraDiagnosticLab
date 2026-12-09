@@ -1,0 +1,59 @@
+#include "workbench/snapshot.hpp"
+#include <opencv2/imgcodecs.hpp>
+#include <atomic>
+#include <fstream>
+#include <stdexcept>
+#include <vector>
+
+namespace workbench {
+std::filesystem::path save_snapshot(const Frame& frame, const std::filesystem::path& directory) {
+    if (directory.empty()) throw std::runtime_error("Choose an output directory first.");
+    if (frame.bgr.empty() || frame.bgr.type() != CV_8UC3)
+        throw std::runtime_error("No valid BGR frame available to save.");
+    std::filesystem::create_directories(directory);
+    static std::atomic<unsigned long long> sequence{0};
+    const auto ticks = std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    std::filesystem::path bundle;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        bundle = directory / ("capture-" + std::to_string(ticks) + "-" + std::to_string(sequence++));
+        if (std::filesystem::create_directory(bundle)) break;
+        bundle.clear();
+    }
+    if (bundle.empty()) throw std::runtime_error("Could not reserve a unique capture directory.");
+    try {
+        std::vector<unsigned char> bytes;
+        if (!cv::imencode(".png", frame.bgr, bytes)) throw std::runtime_error("PNG encoding failed.");
+        const auto image = bundle / "frame.png";
+        std::ofstream png(image, std::ios::binary);
+        png.exceptions(std::ios::badbit | std::ios::failbit);
+        png.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        png.close();
+        std::ofstream metadata(bundle / "metadata.json");
+        metadata.exceptions(std::ios::badbit | std::ios::failbit);
+        metadata << "{\n  \"source\": \""
+                 << (frame.source.kind == SourceKind::Synthetic ? "synthetic" : "webcam")
+                 << "\",\n  \"synthetic\": " << (frame.source.kind == SourceKind::Synthetic ? "true" : "false")
+                 << ",\n  \"injected_faults\": [],\n  \"camera_index\": " << frame.source.camera_index
+                 << ",\n  \"frame_id\": " << frame.id
+                 << ",\n  \"width\": " << frame.bgr.cols << ",\n  \"height\": " << frame.bgr.rows
+                 << ",\n  \"capture_monotonic_ns\": "
+                 << std::chrono::duration_cast<std::chrono::nanoseconds>(frame.captured_at.time_since_epoch()).count()
+                 << ",\n  \"run_id\": " << frame.run_id
+                 << ",\n  \"enqueued_monotonic_ns\": "
+                 << std::chrono::duration_cast<std::chrono::nanoseconds>(frame.enqueued_at.time_since_epoch()).count()
+                 << ",\n  \"processing_started_monotonic_ns\": "
+                 << std::chrono::duration_cast<std::chrono::nanoseconds>(frame.processing_started_at.time_since_epoch()).count()
+                 << ",\n  \"processed_monotonic_ns\": "
+                 << std::chrono::duration_cast<std::chrono::nanoseconds>(frame.processed_at.time_since_epoch()).count()
+                 << ",\n  \"timestamp_origin\": \"application_read_completion_not_sensor_exposure\""
+                 << ",\n  \"saved_unix_us\": " << ticks << "\n}\n";
+        metadata.close();
+        return image;
+    } catch (...) {
+        std::error_code ignored;
+        std::filesystem::remove_all(bundle, ignored); // Only the newly reserved bundle owned by this call.
+        throw;
+    }
+}
+}

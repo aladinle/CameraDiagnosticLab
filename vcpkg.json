@@ -1,0 +1,1 @@
+{"name":"camera-workbench","version-string":"0.1.0","builtin-baseline":"80a18bee6a2dc9a56618d7743061ce3bf1adeeec","dependencies":[{"name":"opencv4","default-features":false,"features":["png", "dshow", "msmf"]},"glfw3",{"name":"imgui","features":["glfw-binding","opengl3-binding"]}]}

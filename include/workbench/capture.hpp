@@ -1,0 +1,88 @@
+#pragma once
+#include <opencv2/core.hpp>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+
+namespace workbench {
+using Clock = std::chrono::steady_clock;
+enum class SourceKind { Synthetic, Webcam };
+struct SourceConfig { SourceKind kind = SourceKind::Synthetic; int camera_index = 0; };
+struct Frame {
+    cv::Mat bgr; // Owned copy. Immutable after publication (including shallow Mat aliases).
+    std::uint64_t id = 0;
+    Clock::time_point captured_at; // Successful read completion, not sensor exposure.
+    SourceConfig source;
+    cv::Mat rgb; // Owned, packed display copy prepared on processing worker.
+    std::uint64_t run_id = 0;
+    Clock::time_point enqueued_at;
+    Clock::time_point processing_started_at;
+    Clock::time_point processed_at;
+};
+class CaptureSource {
+public:
+    virtual ~CaptureSource() = default;
+    virtual void open() = 0;
+    virtual cv::Mat read() = 0;
+};
+std::unique_ptr<CaptureSource> make_source(SourceConfig config);
+cv::Mat synthetic_frame(std::uint64_t index);
+enum class CaptureState { Stopped, Starting, Running, Stopping, Error };
+const char* state_name(CaptureState state);
+struct PipelineStats {
+    std::uint64_t captured = 0, processed = 0;
+    std::uint64_t processing_drops = 0, display_drops = 0, shutdown_discards = 0;
+    std::uint64_t processing_failures = 0, display_acquired = 0, display_submitted = 0;
+    std::size_t queue_depth = 0, queue_high_water = 0;
+    bool processing_busy = false, display_pending = false;
+    double queue_wait_ms = 0, processing_ms = 0, capture_to_processed_ms = 0;
+    double display_latency_ms = 0; // Read completion -> CPU render submission, last unique frame.
+};
+struct CaptureStatus {
+    CaptureState state = CaptureState::Stopped;
+    std::string error;
+    double fps = 0;
+    std::shared_ptr<const Frame> latest;
+    std::uint64_t run_id = 0;
+    PipelineStats stats;
+};
+class CaptureSession {
+public:
+    static constexpr std::size_t queue_capacity = 3;
+    // Optional processing override supports hardware-free scheduling/failure tests.
+    // Must return owned packed RGB8 of input size, not mutate input, and eventually return.
+    using Processor = std::function<cv::Mat(const cv::Mat&)>;
+    CaptureSession() = default;
+    ~CaptureSession();
+    CaptureSession(const CaptureSession&) = delete;
+    CaptureSession& operator=(const CaptureSession&) = delete;
+    // Lifecycle/display-consumer methods are serialized by the owner/UI thread.
+    bool start(SourceConfig config, std::unique_ptr<CaptureSource> source = {}, Processor processor = {});
+    void request_stop(); // Nonblocking; driver calls cannot be interrupted portably.
+    void stop(); // Requests cancellation and joins both workers. Destructor also joins.
+    CaptureStatus status() const;
+    std::shared_ptr<const Frame> acquire_display_frame();
+    void record_display_submission(const std::shared_ptr<const Frame>& frame);
+private:
+    void run(SourceConfig config, std::unique_ptr<CaptureSource> source, Processor processor) noexcept;
+    void process(Processor processor) noexcept;
+    void fail(const std::string& error);
+    void discard_queue(); // Requires mutex_.
+    mutable std::mutex mutex_;
+    std::condition_variable wake_;
+    CaptureStatus status_;
+    std::deque<std::shared_ptr<Frame>> queue_;
+    bool acquisition_done_ = false;
+    std::uint64_t next_run_id_ = 0;
+    std::uint64_t last_submitted_id_ = 0;
+    std::atomic<bool> stopping_{false};
+    std::thread worker_; // Owns capture and joins its local processing thread before terminal state.
+};
+}
