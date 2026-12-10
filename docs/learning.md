@@ -78,7 +78,7 @@ Static textured frames repeat unchanged and must yield temporal RMS zero even th
 
 Exercise: run Static gray + simulated noise at sigma 0, then 8, keeping the same ROI; collect/export 32 frames for each. Predict both temporal RMS and brightness before inspecting results. Questions: Why does repeating the same frame ID not provide another noise sample? What camera/scene variables must be fixed before interpreting temporal variation? What evidence would distinguish ISP temporal denoising from lower raw sensor noise?
 
-Detailed formulas and limitations are in docs/metrics.md. Image Quality Analyzer completion awaits user review; Camera Controls and Basic 3A remains unapproved.
+Detailed formulas and limitations are in docs/metrics.md. At that session's delivery, Image Quality Analyzer awaited review and Camera Controls and Basic 3A was unapproved; both have since been accepted and published.
 
 
 ## Session 10 (~2 hours): camera controls as evidence, not assumptions
@@ -115,4 +115,39 @@ Control changes within a run also invalidate an active temporal-noise experiment
 
 Exercise: run the simulated focus sweep, inspect all nine position scores, and compare restore setter acceptance with restore readback match. Questions: Why can a high noise level increase a focus score? Why are two application frames not proof a real lens settled? Why must measurement settings be stored with the measurement rather than read from the current UI later?
 
-Camera Controls and Basic 3A completion awaits review. Automated Diagnostics remains unapproved.
+Camera Controls and Basic 3A was accepted and published; Automated Diagnostics was authorized on 2026-12-09.
+
+
+## Session 14 (~2 hours): headless interface and process ownership
+
+Feature: the C++ camera_diagnostics executable reuses CaptureSession without creating a window/context. Python supplies typed JSON configuration, argument-array subprocess launch and a unique evidence directory. The capture worker owns its source; the diagnostic owner observes immutable processed frames. Python owns the native child process, not its camera driver. No pip package or new C++ dependency is required.
+
+Verification: end-to-end tests run the actual executable, parse strict JSON, inspect PNG dimensions/timestamps, exercise Unicode paths and reject invalid/unknown options before camera access. A deliberately delayed native read triggers the process watchdog; subprocess.run kills/reaps the child. The saved command/config and active incomplete checkpoint survive.
+
+Exercise: run configs/diagnostics-healthy.json, locate supervisor.json and report.json, and match the invoked arguments to the exported effective settings. Questions: Why use an argument array instead of a shell command string? Which process/thread owns camera cleanup? Why does killing a process fail to prove a hung camera driver recovered?
+
+## Session 15 (~2 hours): observations versus camera losses
+
+Feature: missing/delayed checks use observed processed frames and application read-completion timestamps. Startup timeout detects no first frame; gap timeout detects no new observed frame. Consecutive observed capture timestamps can also expose a delay. The latest mailbox and bounded queue may skip IDs, so an ID gap cannot prove USB/sensor loss. Checkpoint PNG I/O and scheduler load can themselves delay observation.
+
+Verification: delayed synthetic reads trigger gap/missing findings; a delayed first read triggers startup missing; empty/open/read errors retain structured evidence and stop/join counters. Deterministic attempted-read indices describe fault injection; OS scheduling still changes wall-clock timing.
+
+Exercise: create a config with delay_every=3, delay_ms=220, gap_ms=100 and duration_ms=1000. Find the fault schedule, missing/delayed findings, capture timestamps and skipped IDs. Questions: Is an application frame ID a sensor sequence counter? Can a slow observer create a large observed gap even if capture continues? Which evidence would distinguish transport loss from processing/consumer overload?
+
+## Session 16 (~2 hours): frozen suspicion and experimental controls
+
+Feature: near-identical full BGR images increase a similarity streak using mean absolute channel difference. A static scene is allowed to repeat. Only caller acknowledgment expect_motion enables frozen_suspected; even then the finding is a suspicion, not a physical root cause. Noise/compression can hide freezing; slow motion or excessive epsilon can cause false positives.
+
+Verification: static noiseless gray produces matching images without a frozen failure. The freeze_at=0 injection with expected motion produces identical first/last PNGs and a frozen suspicion. The report identifies simulation and thresholds rather than calling this a real camera fault.
+
+Exercise: run the same frozen synthetic config once with expect_motion=false and once true. Compare near_identical_pairs with frozen_suspected. Questions: Why can't pixels alone distinguish a still scene from a stuck image? How can image noise change the detector outcome? What additional source metadata would strengthen a frozen-camera diagnosis?
+
+## Session 17 (~2 hours): recovery, soak and failure evidence
+
+Feature: configurable start/stop cycles and bounded-duration observation form a soak. After a failed run, recover restarts the same CaptureSession with synthetic injection disabled. The original failure remains in the aggregate result. Final reports cache metadata and release all frame references, including terminal.latest; active checkpoints preserve selected frames before potentially blocked join. At most 16 summary events and three selected frame references are retained per active run.
+
+Verification: open/read/empty failures each recover to a clean frame-producing run, while aggregate exit remains 1. A six-cycle 30-second synthetic soak exercises source/worker lifetimes. Existing pipeline CTest separately samples Windows memory/handles; finite resource evidence does not prove indefinite hardware stability. A watchdog test confirms an incomplete active-frame PNG/timestamp survives process termination.
+
+Exercise: run configs/diagnostics-recovery.json and explain why a passed recovery still gives exit 1; then run the soak with timeout 45. Questions: What is restored by a fresh synthetic source versus a physical camera reset? Why must complete and passed be checked separately for partial reports? Which references must be released so completed cycles do not retain image buffers?
+
+Automated Diagnostics delivery awaits review. Tuning and Reporting (Milestone 6) remains unapproved.

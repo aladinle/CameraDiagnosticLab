@@ -3,3 +3,4 @@
 /.deps/
 /captures/
 /imgui.ini
+__pycache__/

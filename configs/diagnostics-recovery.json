@@ -1,0 +1,7 @@
+{
+  "source": "synthetic",
+  "scene": "moving",
+  "duration_ms": 1000,
+  "error_at": 5,
+  "recover": true
+}

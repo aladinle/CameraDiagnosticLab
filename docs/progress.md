@@ -2,11 +2,49 @@
 
 ## Current state
 
-Camera Controls and Basic 3A (Milestone 4) is implemented, built, tested and independently reviewed. Awaiting user delivery review. Do not begin Automated Diagnostics (Milestone 5) without approval.
+The user accepted Camera Controls and Basic 3A merge and authorized Automated Diagnostics (Milestone 5). Milestone 4 was committed as 968ff9172aea8971e6bddf1e7ca1f370e7379bbe, fast-forward merged to main, pushed and verified against GitHub remote main at https://github.com/aladinle/CameraDiagnosticLab.git. Git's default TLS backend could not resolve the local CA; the command-scoped Windows schannel certificate backend succeeded without disabling TLS verification.
 
-The user accepted Image Quality Analyzer and authorized its merge plus the next milestone. Milestone 3 was committed as 18db234e36dce50ae57a4f49b02200b66c3a12d2, fast-forward merged into main and pushed to https://github.com/aladinle/CameraDiagnosticLab.git; the remote main hash was checked. Current development branch: feature/camera-controls-basic-3a. Milestone 4 changes are local and uncommitted; they have not been pushed or merged.
+Current branch: codex/automated-camera-diagnostics. Automated Diagnostics is implemented, built, tested and independently reviewed; awaiting user delivery review. Milestone 5 changes are local and uncommitted, not merged/pushed. Do not begin Tuning and Reporting (Milestone 6) without approval.
 
-## Camera Controls and Basic 3A delivered
+## Automated Diagnostics delivered
+
+- Separate C++ headless executable reusing CaptureSession and its worker/immutable-frame/bounded-queue lifecycle; no UI or graphics-context dependency.
+- Typed Python standard-library JSON/config interface and subprocess watchdog, unique sessions, reproducible command/settings, stdout/stderr logs, exit statuses and structured reports.
+- Configurable observation/cycle/startup/gap/frozen thresholds and finite duration limits. Missing/delayed processed-frame observations and capture exceptions; skipped application IDs are not claimed as transport loss.
+- Static-scene-aware frozen suspicion gated by caller expectation of motion. Synthetic-only deterministic open/read/empty/delay/freeze injection with explicit per-run labels.
+- Repeated start/stop, optional clean restart after failure, configurable soak. A successful recovery does not erase the original failure.
+- Source/threshold/fault settings, wall/monotonic timestamps, bounded summary events, joined pipeline accounting and selected PNGs. Active incomplete checkpoints retain first/finding/pre-join evidence for watchdog failures; completed cycles release all frame ownership after persistence.
+- README, diagnostics guide, architecture, roadmap, learning sessions 14–17, dependency notices and investigation updated. No new package; Python 3.8+ is an external automation/test runtime (verified 3.11.4).
+
+## Verification actually performed
+
+- Final Release build/CMake regeneration succeeded with existing VS 2026/vcpkg environment. MSBuild again required outside-sandbox Windows SDK registry access; no application admin requirement.
+- Final full CTest: 6/6 passed in 18.19s: core 2.15s, pipeline 1.21s, pipeline_soak 5.52s, analysis 0.55s, controls 3.02s, diagnostics 5.74s.
+- End-to-end diagnostic tests execute the native program: three lifecycle cycles, static/frozen distinction, deterministic frozen PNG equality, open/read/empty failures and clean recovery, delayed/startup missing observations, strict JSON/PNG/timestamps/accounting, bad input, Unicode path, launch failure and subprocess timeout with surviving incomplete image/timestamp evidence.
+- Final controls GUI smoke passed: simulated AE, nine-position focus/readback restore, software WB, JSON/PNG and clean shutdown. No full manual GUI pass or hardware test was performed for Milestone 5; the UI code is unchanged.
+- Final 30-second six-cycle synthetic soak passed (30.219s supervisor elapsed): 150 observed and 151 captured frames/cycle (900/906 total), queue peak one, maximum observed read-completion gap 50.7453 ms, stop/join samples 0.1593..0.3907 ms. Artifact: captures/diagnostics/session-t82r60xr/supervisor.json. The separate existing five-second pipeline resource test also passed. No physical camera/resource-stability claim follows.
+- Independent review identified terminal.latest retaining completed-cycle pixels; fixed by releasing it after report persistence. Follow-up also prompted active checkpoint evidence before potentially blocked stop/join. Follow-up confirmed the fixes, accurate unjoined checkpoint fields/counts and documentation; no remaining actionable issue was reported. Review was static, while build/test/soak execution was performed by the primary agent. Persistent failure/recovery evidence: captures/diagnostics/session-f7b_t9e9; watchdog evidence: captures/diagnostics/session-k6hgpo3_ (two observed frames and first PNG/timestamp retained).
+
+## Remaining limits
+
+- Physical webcam/transport/lens behavior and disconnect/driver recovery remain unverified. Native observation deadlines cannot interrupt a blocked backend; Python timeout kills/reaps the native child, not a hardware-driver reset.
+- Process creation/OS termination/filesystem blocking are not universally bounded. Checkpoint/final files are not crash-atomic; termination may leave partial evidence. Before first frame, no image exists to retain.
+- Missing/delayed/frozen findings describe processed-frame observations, application scheduling and caller motion expectation. They do not prove physical loss or root cause. Noise/compression/static scenes can affect detection.
+- Synthetic attempted-read schedules and settings are reproducible; exact OS wall-clock timings are not deterministic. Recovery disables injection and recreates the source; it is not unplug/replug.
+- Existing M1–M4 metric, auxiliary-filter/control, timestamp, queue/drop and save limitations remain. Logs are file-backed; arbitrary backend log volume is not capped.
+- No Milestone 6 database/HTML/tuning comparisons, multi-camera, Linux backend or sensor-driver work was added.
+
+## Exact next task
+
+Wait for user review of Automated Diagnostics. Stay on codex/automated-camera-diagnostics for requested fixes. Merge/push Milestone 5 and begin Milestone 6 only after approval.
+
+Investigation: docs/investigations/005-automated-diagnostics.md. Final source/docs whitespace, UTF-8 and strict evidence checks are recorded there.
+
+## Historical controls evidence
+
+The following records Milestone 4 delivery; current state above takes precedence. Milestone 4 has since been accepted and published.
+
+### Milestone 4 delivery record (historical)
 
 - Capture-worker-owned control discovery and requests for exposure, gain, white balance and focus. Separate support/range/step/units/mode, requested value, setter acceptance, backend readback and physical-verification evidence.
 - Windows DirectShow auxiliary control filter with DevicePath identity checks and RAII COM lifetime. Unsupported or ambiguous discovery is surfaced. This is a separate filter from OpenCV's stream, so readback cannot establish physical stream response.
@@ -16,7 +54,7 @@ The user accepted Image Quality Analyzer and authorized its merge plus the next 
 - Temporal-noise collection cancels on control revision/readback/mode changes and retains the original measurement control evidence. Reports separately identify frame, reference, measurement-start and later session control state.
 - Roadmap, architecture, metrics, controls guide, learning sessions 10–13, investigation and dependency notices updated. No new package dependency; Windows SDK DirectShow libraries added.
 
-## Verification actually performed
+### Milestone 4 verification (historical)
 
 - CMake regeneration and final Release build succeeded with existing VS 2026/OpenCV/vcpkg configuration. MSBuild required execution outside the sandbox for Windows SDK registry access; the application does not require administrator privileges.
 - Final CTest: 5/5 passed: core 2.05s, pipeline 1.23s, pipeline_soak 5.52s, analysis 0.61s, controls 2.91s (individual durations from LastTest.log).
@@ -27,7 +65,7 @@ The user accepted Image Quality Analyzer and authorized its merge plus the next 
 - Independent review and follow-up found no remaining actionable correctness issue after fixing terminal AE feedback retention, control-sensitive noise cancellation/provenance, raw/corrected ROI metric selection, transactional WB result publication and reporting details. Final documentation wording was corrected to distinguish discovery failure from later write rejection, and RGB/feedback timing from analyzer timing.
 - Investigation: docs/investigations/004-camera-controls-basic-3a.md.
 
-## Remaining limits
+### Milestone 4 limitations at delivery (historical)
 
 - No physical webcam stream/control/lens behavior was verified. Auxiliary DirectShow setter acceptance and readback do not prove an effect on OpenCV's active stream; physical verification remains false.
 - AE is a decoded-image manual-exposure experiment; focus is scene-dependent scoring. Two observed settling frames do not prove sensor/lens settling. Synthetic models are explicitly labeled and do not model sensor physics.
@@ -36,9 +74,6 @@ The user accepted Image Quality Analyzer and authorized its merge plus the next 
 - Existing metric calibration, capture/drop/timestamp, save atomicity and backend limitations remain. Software WB is post-capture processing, not ISP tuning.
 - No Automated Diagnostics product CLI, SQLite/history database, multi-camera capture, Linux backend or sensor-driver work was added.
 
-## Exact next task
-
-Wait for user review of Camera Controls and Basic 3A. Apply any requested fixes on feature/camera-controls-basic-3a. Merge/push Milestone 4 and begin Automated Diagnostics only after user approval. Do not automatically start another milestone.
 
 ## Historical analyzer evidence
 

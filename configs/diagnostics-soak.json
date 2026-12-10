@@ -1,0 +1,8 @@
+{
+  "source": "synthetic",
+  "scene": "moving",
+  "expect_motion": true,
+  "duration_ms": 5000,
+  "cycles": 6,
+  "gap_ms": 250
+}

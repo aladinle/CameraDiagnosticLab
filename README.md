@@ -1,10 +1,10 @@
 # Camera Diagnostics and Image Tuning Workbench
 
-A C++17 desktop camera learning lab. Milestones 1–4 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata, ROI image metrics, before/after comparison, controlled temporal variation measurements, discovered camera controls, and labeled basic 3A experiments. No Qt, new hardware, Python packages, or SQLite required.
+A C++17 desktop camera learning lab. Milestones 1–4 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata, ROI image metrics, before/after comparison, controlled temporal variation measurements, discovered camera controls, and labeled basic 3A experiments. Milestone 5 adds a headless diagnostics executable and Python standard-library supervisor. No Qt, new hardware, third-party Python packages, or SQLite required.
 
 ## Windows prerequisites
 
-Install Visual Studio C++ desktop workload with Windows SDK, Git, CMake 4.3.0 for the VS 2026 commands below, and vcpkg (the project itself requires CMake >=3.24 with a compatible generator). This session found CMake 4.3.0, VS 2022/MSVC 19.44 and VS 2026/MSVC 19.51, Python 3.11; vcpkg selected VS 2026 for dependencies. The verified application build uses that same VS 2026 generator. Use a vcpkg path without spaces (here C:\vcpkg); see investigation below.
+Install Python 3.8+ for CTest automation/the diagnostic supervisor (verified here with 3.11), Visual Studio C++ desktop workload with Windows SDK, Git, CMake 4.3.0 for the VS 2026 commands below, and vcpkg (the project itself requires CMake >=3.24 with a compatible generator). This session found CMake 4.3.0, VS 2022/MSVC 19.44 and VS 2026/MSVC 19.51, Python 3.11; vcpkg selected VS 2026 for dependencies. The verified application build uses that same VS 2026 generator. Use a vcpkg path without spaces (here C:\vcpkg); see investigation below.
 
 ## Reproducible PowerShell commands
 
@@ -79,7 +79,7 @@ Capture, RGB preparation, image analysis, and graphics use separate threads. The
 
 Timing shows queue residence, RGB preparation plus optional control feedback, read-to-processed, and read-to-CPU-display-submission latency. The last includes copy/queue/processing/UI work but excludes swap, compositor, scanout, and exposure. Values are latest samples; see docs/architecture.md for exact definitions and accounting. On a returned capture error, check/reconnect the source and press Start capture to reopen it. DevicePath is recorded for control identity checks; persistent-ID capture selection and automatic reconnect are not implemented.
 
-CTest runs five cases: core checks; deterministic pipeline overflow/stop/recovery/failure checks; a five-second warmed synthetic resource soak; exact image metrics, ROI, temporal controls, worker recovery, comparison and export tests; and control validation, software WB, AE, focus restoration, command/history bounds and worker-affinity tests. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
+CTest runs six cases: core checks; deterministic pipeline overflow/stop/recovery/failure checks; a five-second warmed synthetic resource soak; exact image metrics, ROI, temporal controls, worker recovery, comparison and export tests; and control validation, software WB, AE, focus restoration, command/history bounds and worker-affinity tests; plus end-to-end diagnostic fault/recovery/evidence/Unicode/watchdog tests. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
 
 For a longer local test (test executable only; allowed duration 1–600 seconds):
 ```powershell
@@ -95,4 +95,25 @@ For a longer local test (test executable only; allowed duration 1–600 seconds)
 - Full manifest dependency licenses are under vcpkg_installed/x64-windows/share. Do not redistribute only this README as license compliance.
 - OpenCV pkg-config failure with a download path containing spaces: use vcpkg's standard C:\vcpkg\downloads cache. See docs/investigations/001-dependency-setup.md.
 
-See docs/architecture.md, docs/learning.md, docs/roadmap.md, and docs/progress.md. Automated Diagnostics (Milestone 5) requires review approval; no background continuation is scheduled.
+See docs/architecture.md, docs/learning.md, docs/roadmap.md, and docs/progress.md. Tuning and Reporting (Milestone 6) requires review approval; no background continuation is scheduled.
+
+## Automated Diagnostics (headless)
+
+Build also produces `camera_diagnostics.exe`, with no GLFW/ImGui/OpenGL dependency. It reuses the capture/processing pipeline and can run while the desktop app is closed. Python 3.8+ supplies a process watchdog, JSON configuration and reproducible stdout/stderr logs; no pip install is needed.
+
+```powershell
+# Three start/stop cycles; exits 0 if all checks pass.
+python scripts/run_diagnostics.py --config configs/diagnostics-healthy.json --timeout 15
+# Six 5-second cycles; configurable soak, 30 seconds of observation.
+python scripts/run_diagnostics.py --config configs/diagnostics-soak.json --timeout 45
+# Deliberate simulated read failure then clean restart: expected exit 1, even if recovery passes.
+python scripts/run_diagnostics.py --config configs/diagnostics-recovery.json --timeout 10
+# Native CLI help; use the Python wrapper when a hard process deadline is required.
+.\build\Release\camera_diagnostics.exe --help
+```
+
+Results are under `captures/diagnostics/session-*/`: `supervisor.json`, `stdout.log`, `stderr.log`, and a unique native `diagnostic-*/report.json` with selected PNGs. Exit codes: 0 pass, 1 observed diagnostic finding, 2 invalid configuration/I/O/launch error, 3 supervisor timeout. A timeout kills/reaps the child process and preserves available evidence; this is not a hardware-driver reset or proof of graceful driver shutdown. A failed original run remains failed after a successful recovery.
+
+Missing/delayed checks describe processed-frame observations/read-completion gaps, not measured sensor/transport losses. Frozen checks count near-identical BGR frames; they only raise a suspicion when `expect_motion` is explicitly true. A static scene can be correctly identical. All faults are synthetic-only, scheduled by zero-based read attempt, and labeled in reports. Fault injection is confined to the headless diagnostic path; the desktop app has no fault toggle.
+
+See [diagnostics guide](docs/diagnostics.md) for all options, Python import usage, thresholds, limitations and failure evidence. Tuning and Reporting (Milestone 6) awaits approval.
