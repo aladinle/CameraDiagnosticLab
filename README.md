@@ -137,7 +137,7 @@ python scripts/tuning_reports.py export --comparison COMPARISON_ID
 
 Default database: captures/history.sqlite3. Evidence bytes are archived transactionally with hashes; moving the original bundle does not break stored history. Compare checks source/device/context/geometry/ROI/protocol and records parameter changes. Unknown/mixed webcam identities and incomplete evidence cannot be baselines. Temporal noise uses its original measurement-start controls. Regression policies are explicit, with no universal image-quality verdict. Compare exits 1 for regression, 3 for blocked evaluation; missing policy gives measurements only. Notes distinguish observations, hypotheses and user-recorded confirmations.
 
-See [Tuning and Reporting guide](docs/tuning-and-reporting.md) for the complete PowerShell workflow, SQLite schema/limits, diagnostic imports, policy definitions and investigation annotations. HTML is offline with embedded images; visual rendering was not verified because the tool browser blocked file URLs. Structure, escaping, embedded PNGs and ZIP CRC/hashes were checked. Milestone 6 is accepted/published; Milestone 7 is implemented and awaits user review.
+See [Tuning and Reporting guide](docs/tuning-and-reporting.md) for the complete PowerShell workflow, SQLite schema/limits, diagnostic imports, policy definitions and investigation annotations. HTML is offline with embedded images; visual rendering was not verified because the tool browser blocked file URLs. Structure, escaping, embedded PNGs and ZIP CRC/hashes were checked. Milestone 6 is accepted/published; Milestone 7 is accepted and published.
 
 ## Linux / embedded headless backend
 

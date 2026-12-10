@@ -224,4 +224,4 @@ Verification: Linux and Windows suites plus a Windows GUI smoke pass. A six-cycl
 
 Exercise: compare Linux and Windows pipeline_soak logs and identify which resource statements have measurements. Questions: Why are unsupported zero counters not evidence of no memory growth? What additional evidence is needed before claiming ARM-board deployment works? What hardware/driver documentation and approved plan are needed before Milestone 8 sensor changes?
 
-Linux and Embedded Backend delivery awaits user review. Sensor Driver Learning Extension (Milestone 8) is not approved and needs suitable hardware plus a separate plan before driver behavior changes.
+Linux and Embedded Backend was accepted and published on 2026-12-10. Sensor Driver Learning Extension (Milestone 8) is not approved and needs suitable hardware plus a separate plan before driver behavior changes.

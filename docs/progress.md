@@ -2,9 +2,9 @@
 
 ## Current state
 
-Milestone 7 — Linux and Embedded Backend is implemented, built, tested and independently reviewed; awaiting user delivery review. Development branch: codex/linux-v4l2-backend. Milestone 7 changes are local/uncommitted and not merged/pushed. Stop before Milestone 8; suitable hardware and a separately approved sensor-driver plan are required before driver behavior changes.
+The user approved merging Milestone 7 on 2026-12-10. Linux and Embedded Backend was committed as ad71de112647ad0a487cce6bf478a4ba9c77e37a, fast-forward merged into main, pushed and remote-verified. Milestones 1–7 are accepted/published. The publication checkout is main; codex/linux-v4l2-backend is retained for requested fixes. Milestone 8 has not started or been approved; suitable hardware and a separately approved sensor-driver plan are required before driver behavior changes.
 
-The user accepted Milestone 6 merge and authorized Milestone 7. Milestone 6 was committed, fast-forward merged/pushed and remote-verified as 5e6f5c775384601f1e8f5743f3087d5099c322fb. Milestones 1–6 are published to GitHub main. No Milestone 7 publication was authorized or performed.
+The user accepted Milestone 6 merge and authorized Milestone 7. Milestone 6 was committed, fast-forward merged/pushed and remote-verified as 5e6f5c775384601f1e8f5743f3087d5099c322fb. Milestones 1–6 are published to GitHub main. The later user request authorized Milestone 7 publication, which is recorded above.
 
 ## Linux backend delivered
 
@@ -24,6 +24,8 @@ Initial DrvFS/NTFS builds succeeded with GNU Make clock-skew warnings. A /tmp bu
 
 ## Verification actually performed
 
+- Pre-publication recheck: Windows CTest 7/7 passed in 22.69s; Linux CTest 9/9 passed in 21.29s. UTF-8/whitespace checks passed and GitHub main was verified after push. The following build/GUI/soak records describe milestone delivery; they were not rerun for this publication-only update.
+
 - Native Linux C/C++ headless configuration/build succeeded, including C probe and all test targets. Final Linux CTest 9/9 passed in 19.44s: core 1.74s, pipeline 0.55s, pipeline_soak 5.39s, analysis 0.16s, controls 2.63s, diagnostics 5.79s, tuning_reporting 2.94s, v4l2_contract <0.01s, linux_backend 0.22s. Log: captures/linux-validation/ctest-linux.txt.
 - Windows Release build succeeded and CTest 7/7 passed in 22.31s: core 2.07s, pipeline 1.37s, pipeline_soak 5.54s, analysis 0.73s, controls 3.32s, diagnostics 6.06s, tuning_reporting 3.20s. A later Linux-only reported-mode clarification was verified by the final Linux suite; Windows-preprocessed behavior was unchanged.
 - Windows controls real-window smoke passed: simulated AE, nine-position focus/readback restore, software WB, JSON/PNG and clean shutdown. No Linux GUI build/run or physical camera/ARM validation was performed.
@@ -42,7 +44,7 @@ Initial DrvFS/NTFS builds succeeded with GNU Make clock-skew warnings. A /tmp bu
 
 ## Exact next task
 
-Wait for user review of Linux and Embedded Backend. Apply requested fixes on codex/linux-v4l2-backend. Merge/push Milestone 7 only after approval. Do not begin Milestone 8 without explicit approval and suitable hardware/driver documentation; propose and obtain approval for the sensor-driver validation plan before behavior changes.
+Wait for explicit authorization and suitable hardware/driver documentation before Milestone 8. The current request only asked for its scope after merging Milestone 7. Milestones 1–7 are published; use a development branch for requested fixes. Propose and obtain approval for a sensor-driver change/validation plan before modifying hardware behavior.
 
 Guide: docs/linux-backend.md. Investigation: docs/investigations/007-linux-v4l2-backend.md.
 
