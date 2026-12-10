@@ -1,10 +1,10 @@
 # Camera Diagnostics and Image Tuning Workbench
 
-A C++17 desktop camera learning lab. Milestones 1–4 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata, ROI image metrics, before/after comparison, controlled temporal variation measurements, discovered camera controls, and labeled basic 3A experiments. Milestone 5 adds a headless diagnostics executable and Python standard-library supervisor. No Qt, new hardware, third-party Python packages, or SQLite required.
+A C++17 desktop camera learning lab. Milestones 1–4 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata, ROI image metrics, before/after comparison, controlled temporal variation measurements, discovered camera controls, and labeled basic 3A experiments. Milestone 5 adds a headless diagnostics executable and Python standard-library supervisor. Milestone 6 adds a SQLite history/baseline/reporting companion using Python's bundled sqlite3. No Qt, new hardware, pip packages or separate SQLite installation required.
 
 ## Windows prerequisites
 
-Install Python 3.8+ for CTest automation/the diagnostic supervisor (verified here with 3.11), Visual Studio C++ desktop workload with Windows SDK, Git, CMake 4.3.0 for the VS 2026 commands below, and vcpkg (the project itself requires CMake >=3.24 with a compatible generator). This session found CMake 4.3.0, VS 2022/MSVC 19.44 and VS 2026/MSVC 19.51, Python 3.11; vcpkg selected VS 2026 for dependencies. The verified application build uses that same VS 2026 generator. Use a vcpkg path without spaces (here C:\vcpkg); see investigation below.
+Install Python 3.8+ with SQLite 3.24+ for CTest, diagnostic supervision and tuning history (verified here with 3.11), Visual Studio C++ desktop workload with Windows SDK, Git, CMake 4.3.0 for the VS 2026 commands below, and vcpkg (the project itself requires CMake >=3.24 with a compatible generator). This session found CMake 4.3.0, VS 2022/MSVC 19.44 and VS 2026/MSVC 19.51, Python 3.11; vcpkg selected VS 2026 for dependencies. The verified application build uses that same VS 2026 generator. Use a vcpkg path without spaces (here C:\vcpkg); see investigation below.
 
 ## Reproducible PowerShell commands
 
@@ -79,7 +79,7 @@ Capture, RGB preparation, image analysis, and graphics use separate threads. The
 
 Timing shows queue residence, RGB preparation plus optional control feedback, read-to-processed, and read-to-CPU-display-submission latency. The last includes copy/queue/processing/UI work but excludes swap, compositor, scanout, and exposure. Values are latest samples; see docs/architecture.md for exact definitions and accounting. On a returned capture error, check/reconnect the source and press Start capture to reopen it. DevicePath is recorded for control identity checks; persistent-ID capture selection and automatic reconnect are not implemented.
 
-CTest runs six cases: core checks; deterministic pipeline overflow/stop/recovery/failure checks; a five-second warmed synthetic resource soak; exact image metrics, ROI, temporal controls, worker recovery, comparison and export tests; and control validation, software WB, AE, focus restoration, command/history bounds and worker-affinity tests; plus end-to-end diagnostic fault/recovery/evidence/Unicode/watchdog tests. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
+CTest runs seven cases: core checks; deterministic pipeline overflow/stop/recovery/failure checks; a five-second warmed synthetic resource soak; exact image metrics, ROI, temporal controls, worker recovery, comparison and export tests; and control validation, software WB, AE, focus restoration, command/history bounds and worker-affinity tests; plus end-to-end diagnostic fault/recovery/evidence/Unicode/watchdog tests and transactional SQLite/baseline/HTML/ZIP/provenance tests. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
 
 For a longer local test (test executable only; allowed duration 1–600 seconds):
 ```powershell
@@ -116,4 +116,25 @@ Results are under `captures/diagnostics/session-*/`: `supervisor.json`, `stdout.
 
 Missing/delayed checks describe processed-frame observations/read-completion gaps, not measured sensor/transport losses. Frozen checks count near-identical BGR frames; they only raise a suspicion when `expect_motion` is explicitly true. A static scene can be correctly identical. All faults are synthetic-only, scheduled by zero-based read attempt, and labeled in reports. Fault injection is confined to the headless diagnostic path; the desktop app has no fault toggle.
 
-See [diagnostics guide](docs/diagnostics.md) for all options, Python import usage, thresholds, limitations and failure evidence. Tuning and Reporting (Milestone 6) awaits approval.
+See [diagnostics guide](docs/diagnostics.md) for all options, Python import usage, thresholds, limitations and failure evidence. Tuning and Reporting is implemented as the companion workflow below; Linux and Embedded Backend (Milestone 7) awaits approval.
+
+## Tuning history, baselines and reporting
+
+The GUI's Export PNG + metrics JSON and the headless diagnostic bundles feed a Python/SQLite reporting companion. Native capture/graphics are unchanged; history is accessed through the CLI. No external database service or pip package is needed.
+
+```powershell
+python scripts/tuning_reports.py --help
+# Replace these paths with two actual completed GUI exports; keep scene/lighting/ROI controlled.
+python scripts/tuning_reports.py import 'captures/before/analysis.json' --label 'Baseline' --context 'chart-fixture-01' --controlled
+python scripts/tuning_reports.py import 'captures/after/analysis.json' --label 'Candidate' --context 'chart-fixture-01' --controlled
+python scripts/tuning_reports.py list
+# Use the run IDs printed by import/list, replacing BASE_RUN_ID and CANDIDATE_RUN_ID.
+python scripts/tuning_reports.py baseline chart-v1 BASE_RUN_ID
+python scripts/tuning_reports.py compare chart-v1 CANDIDATE_RUN_ID --policy configs/tuning-policy-image.json
+# Use the returned COMPARISON_ID; output contains report.json/report.html/manifest.json/investigation.zip.
+python scripts/tuning_reports.py export --comparison COMPARISON_ID
+```
+
+Default database: captures/history.sqlite3. Evidence bytes are archived transactionally with hashes; moving the original bundle does not break stored history. Compare checks source/device/context/geometry/ROI/protocol and records parameter changes. Unknown/mixed webcam identities and incomplete evidence cannot be baselines. Temporal noise uses its original measurement-start controls. Regression policies are explicit, with no universal image-quality verdict. Compare exits 1 for regression, 3 for blocked evaluation; missing policy gives measurements only. Notes distinguish observations, hypotheses and user-recorded confirmations.
+
+See [Tuning and Reporting guide](docs/tuning-and-reporting.md) for the complete PowerShell workflow, SQLite schema/limits, diagnostic imports, policy definitions and investigation annotations. HTML is offline with embedded images; visual rendering was not verified because the tool browser blocked file URLs. Structure, escaping, embedded PNGs and ZIP CRC/hashes were checked. Milestone 6 awaits user review; Milestone 7 has not started.

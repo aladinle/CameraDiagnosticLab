@@ -1,0 +1,7 @@
+{
+  "diagnostic.failed_runs": {"direction": "lower", "tolerance": 0},
+  "diagnostic.capture_errors": {"direction": "lower", "tolerance": 0},
+  "diagnostic.missing_runs": {"direction": "lower", "tolerance": 0},
+  "diagnostic.delayed_runs": {"direction": "lower", "tolerance": 0},
+  "diagnostic.frozen_suspicions": {"direction": "lower", "tolerance": 0}
+}

@@ -45,3 +45,7 @@ Official definitions: [OpenCV grayscale conversions](https://github.com/opencv/o
 Raw metrics/noise calculations still use decoded captured BGR. When control revision, readback/mode or identity changes during collection, cancel the controlled temporal experiment and retain its original control provenance. Synthetic scene sigma is specified before the simulated actuator transforms, so nondefault exposure/gain/color/blur can alter measured variation. Completed noise results retain their own controls_at_measurement_start and frame span.
 
 Optional gray-world WB produces a separate full-frame image, channel gains and corrected metrics; it does not mutate raw pixels or feed AE/focus/noise. Camera exposure/gain/WB/focus commands and software WB are different stages. Their definitions, bounds and physical-verification limits are in docs/controls.md.
+
+## Historical comparison policy (Milestone 6)
+
+The reporting companion retains these native measurement definitions unchanged. raw.*, software_wb.* and temporal.rms_dn are separate stages. It gates source/context/ROI/definitions/protocol and temporal measurement-start/run provenance before comparison. lower/higher/target policies measure degradation relative to the selected baseline with an absolute tolerance; a pass is not an absolute target-quality guarantee. Laplacian variance has no automatic higher-is-better default. Original reports/settings and requested versus backend-readback changes are retained. See tuning-and-reporting.md for exact formulas and eligibility rules.

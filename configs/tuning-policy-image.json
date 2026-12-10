@@ -1,0 +1,5 @@
+{
+  "raw.mean_dn": {"direction": "target", "target": 128, "tolerance": 5},
+  "raw.shadow_percent_le5": {"direction": "lower", "tolerance": 1},
+  "raw.highlight_percent_ge250": {"direction": "lower", "tolerance": 1}
+}

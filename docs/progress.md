@@ -2,6 +2,52 @@
 
 ## Current state
 
+Milestone 6 — Tuning and Reporting is implemented, built, tested and independently reviewed; awaiting user delivery review. Current branch: codex/tuning-and-reporting, created from published main 80cfd7b9d3a61dc31dff1a4204e773b2910364b6. Milestones 1–5 remain accepted/published. Milestone 6 changes are local and uncommitted, not merged/pushed. Do not begin Linux and Embedded Backend (Milestone 7) without approval.
+
+The user approved implementation on 2026-12-10. The implementation uses a Python/SQLite reporting companion for existing GUI analysis and headless diagnostic exports, with no new native dependency or capture/UI ownership change. History is CLI-accessible; no native history panel is claimed.
+
+## Tuning and Reporting delivered
+
+- Transactional SQLite sources/device identity, runs, settings, metrics, findings, immutable selected artifact bytes/hashes, named baselines and saved comparisons. Deduplication, deterministic connection close, foreign keys, schema version checks and bounded imports.
+- Controlled-context/source/geometry/ROI/definitions/protocol eligibility; unknown/mixed webcam identity and incomplete/abnormal supervisor evidence are retained but blocked for baselines/comparison. Synthetic open failure retains its nominal model identity.
+- Requested/readback parameter changes separate from frame IDs/timestamps. Temporal rows use their original measurement-start controls, source/run/ROI/sample provenance; incompatible temporal rows do not suppress valid raw measurements.
+- Explicit lower/higher/target policies with absolute baseline-relative degradation tolerance. Default output is measurements only; missing/incompatible policy metrics block evaluation. Passing a regression policy does not prove an absolute brightness target or universal image quality.
+- Offline JSON/HTML/ZIP investigation packages with selected PNGs, original reports/logs/settings, hash manifest, controlled-condition limitations, and observation/hypothesis/user-recorded-confirmation levels. No actual vendor collaboration or automatic hardware cause confirmation.
+- README, tuning guide, roadmap, architecture, learning sessions 18–21, metrics note, dependency notices and investigation updated. No pip/vcpkg/native SQLite package added. Verified external Python 3.11.4 supplies SQLite 3.42.0; minimum Python 3.8 / SQLite 3.24.
+
+## Verification actually performed
+
+- CMake regenerated and Release build succeeded with existing VS 2026/vcpkg/Windows SDK environment. MSBuild needed outside-sandbox SDK registry access as before. CMake adds the seventh headless CTest case; native behavior/code remains unchanged.
+- Full CTest: 7/7 passed in 21.65s: core 2.11s, pipeline 1.34s, pipeline_soak 5.50s, analysis 0.68s, controls 3.29s, diagnostics 5.64s, tuning_reporting 3.08s. Subsequent numeric-validation/degradation-display refinements passed the targeted reporting case again (3.09s; 11 scenarios, including expanded malformed-shape/unknown-schema checks); native/core code did not change.
+- Reporting scenarios cover transaction rollback via an injected SQLite write failure, byte retention after original fixture removal, reopen/dedup/context rejection, baseline-relative thresholds/boundary, no-policy observations, parameter-versus-frame identity, ROI/acknowledgment/source gates, exact unknown sentinel, mixed webcam identity, abnormal supervisor exit, temporal measurement-start/stale-run provenance, escaping, hash tampering/export cleanup, ZIP manifest, CLI, actual native diagnostic read/open failure and watchdog import.
+- Imported two actual native desktop-generated static-chart analysis bundles from prior controls GUI smokes. Both raw mean 107.498544922 DN and Laplacian variance 3593.37979167 DN2 are equal; comparison passes the sample baseline-relative policy with zero degradation, not a claim of reaching target 128. Focus requested state changes from null to 5 while readback remains 5. Four raw/corrected PNGs are embedded.
+- Sample SQLite: captures/tuning-demo/history.sqlite3; saved comparison 2; final report package: captures/tuning-demo/reports/report-h0_9d7fh. Programmatic HTML nesting/no-script/four embedded PNG checks passed; all 10 manifest-listed ZIP entries match SHA-256 and ZIP CRC check passes. Original native inputs are retained as BLOBs.
+- Browser tool rejected file:// URLs by policy; no visual HTML rendering or final manual GUI interaction is claimed. No attempt to bypass that policy was made. Report structure, escaping and artifact integrity were checked programmatically.
+- Independent review and follow-up fixed native unknown/mixed identity, temporal measurement-start/run provenance, abnormal supervisor outcome handling and clean invalid-input reporting. Reviewer found no remaining actionable code issue; documentation clarified analysis-PNG validation scope. Review was static; primary agent executed builds/tests/evidence checks.
+
+## Remaining limits
+
+- Scene/illumination control is caller acknowledgment, not automatic validation. Measurements remain decoded-image/application observations, not calibrated complete image quality or verified hardware behavior. Existing M1–M5 control/driver/timestamp/noise limitations remain.
+- History requires explicit import; it runs as a synchronous Python companion outside the GUI process. Unknown-schema databases are rejected; no silent migration or background purge is installed. History grows with imports.
+- Each file is capped at 16 MiB and selected import at 128 MiB/1024 files; output selects at most two runs. Pixel metrics are retained from native reports, not recomputed by Python. Diagnostic/reference PNGs are copied/hashed; only analysis raw/software-WB headers/geometry are checked by the importer.
+- Confirmed-cause notes are user-recorded assertions requiring an artifact and verification text; the tool does not independently establish truth. Hashes check retained bytes, not authenticity. Files/export directories are not signed or crash-atomic; large/blocked filesystem work can be slow.
+- Supervisor import requires a native report; a launch failure before native report creation remains in the original supervisor logs rather than SQLite history. Physical webcam tuning, hardware loss/frozen root causes and driver recovery remain unverified.
+- No Linux/embedded/sensor-driver or multi-camera implementation was added. Milestone 7 is unapproved.
+
+## Exact next task
+
+Wait for user review of Tuning and Reporting. Apply requested fixes on codex/tuning-and-reporting. Merge/push Milestone 6 only after approval; do not start Milestone 7 without explicit authorization.
+
+Investigation: docs/investigations/006-tuning-and-reporting.md.
+
+## Historical Milestones 1–5 record
+
+The following is the prior publication record; current state above takes precedence.
+
+# Progress — 2026-12-10
+
+## Current state
+
 The user accepted Camera Controls and Basic 3A merge and authorized Automated Diagnostics (Milestone 5). Milestone 4 was committed as 968ff9172aea8971e6bddf1e7ca1f370e7379bbe, fast-forward merged to main, pushed and verified against GitHub remote main at https://github.com/aladinle/CameraDiagnosticLab.git. Git's default TLS backend could not resolve the local CA; the command-scoped Windows schannel certificate backend succeeded without disabling TLS verification.
 
 The user passed review and requested merging all completed milestones on 2026-12-10. Milestone 5 was committed as 753816bbdd705f972fc7f0519a7878fadcd0976c, fast-forward merged into main, pushed and verified against GitHub remote main. Milestones 1–5 are accepted and published. The diagnostics development branch is retained; the publication checkout is main. Tuning and Reporting (Milestone 6) remains unapproved and was not started.

@@ -150,4 +150,39 @@ Verification: open/read/empty failures each recover to a clean frame-producing r
 
 Exercise: run configs/diagnostics-recovery.json and explain why a passed recovery still gives exit 1; then run the soak with timeout 45. Questions: What is restored by a fresh synthetic source versus a physical camera reset? Why must complete and passed be checked separately for partial reports? Which references must be released so completed cycles do not retain image buffers?
 
-Automated Diagnostics was accepted and published on 2026-12-10. Tuning and Reporting (Milestone 6) remains unapproved.
+Automated Diagnostics was accepted and published on 2026-12-10. Tuning and Reporting was later approved on 2026-12-10.
+
+
+## Session 18 (~2 hours): transactional evidence history
+
+Feature: GUI/native diagnostic exports cross into a Python-standard-library SQLite history. The database stores source/device identity, run/configuration, metrics and original selected PNG/report/log bytes. Foreign keys and one import transaction keep those records together. Deduplication prevents reinterpreting identical bytes under a new controlled context. Export uses byte copies, so moving the original folder does not invalidate archived evidence.
+
+Verification: tests import/reopen/deduplicate, remove the original fixture, then recover identical PNG bytes from ZIP. A SQLite trigger injects a write failure; source/run/metric/artifact/finding tables all remain empty after rollback. Hash mismatch on modified stored evidence fails export and removes its uniquely reserved output.
+
+Exercise: import a synthetic GUI export, list its ID, move a copy of the original bundle elsewhere, and export the archived run. Questions: Why must source/metrics/artifacts commit together? Does a SHA-256 hash prove the camera measurement is true? Why is a stored byte copy more durable than an absolute source path?
+
+## Session 19 (~2 hours): repeatable comparison and explicit policy
+
+Feature: controlled context identifies the scene/lighting/fixture; geometry/ROI/source/definitions/protocol gates prevent unsuitable baselines. Parameter changes distinguish tuning requests/readback from frame IDs and timestamps. A lower/higher/target rule evaluates only its named measurement with an absolute degradation tolerance. Default measurement output gives no quality verdict.
+
+Verification: target error increasing by 20 DN regresses with tolerance 5 and passes at boundary 20. Missing policy metrics, ROI/context/acknowledgment mismatches and unknown webcam identity are blocked. Different frame IDs/timestamps with identical tuning values do not count as parameter changes. Sharpness is left unevaluated unless explicitly configured.
+
+Exercise: compare two controlled static-chart exports using tuning-policy-image.json, then repeat without a policy. Questions: Why is greater Laplacian variance not always improvement? What does a target-direction tolerance measure? Why is a shared context label an acknowledgment rather than proof of stable illumination?
+
+## Session 20 (~2 hours): evidence stages and incomplete results
+
+Feature: temporal RMS retains measurement-start controls instead of current-frame values; source/run/ROI/sample provenance gates temporal-only rows. Native diagnostics may hold several cycles, so every selected webcam identity is checked. Abnormal supervisor exits or incomplete checkpoints remain evidence but cannot establish a baseline. Synthetic open failure still has a known nominal model and can produce a diagnostic regression against the healthy model.
+
+Verification: tests use equal current controls with different measurement-start exposures and require the original exposure change to appear. Different temporal source or stale run makes the temporal row incomparable without suppressing valid raw comparisons. Mixed webcam identities, the exact native Unknown; controls disabled sentinel and abnormal supervisor exit are rejected for baseline/evaluation. Actual native read/open failures and watchdog output are imported with their original labels/checkpoints.
+
+Exercise: inspect frame_controls and controls_at_measurement_start in an exported noise report; identify which supplies each comparison row. Questions: Can a completed noise result be relabeled using the current UI setting? Why can the same numeric webcam index refer to different devices after restart? Why is an incomplete report with a partial passed field unsuitable as a baseline?
+
+## Session 21 (~2 hours): investigation reporting
+
+Feature: offline HTML/JSON and ZIP share the saved comparison, explicit policy, parameter changes and original artifacts. A manifest hashes every other archive entry. Findings separate observations, hypotheses and user-recorded confirmations. A confirmation requires a retained artifact plus verification text; the report does not imply independent software verification or vendor collaboration.
+
+Verification: tests check escaped hostile labels, PNG retention, all ZIP hashes, CRCs, consistent export and failure cleanup. Two actual desktop-generated static-chart bundles were archived and compared; four raw/corrected PNGs are embedded. The tool browser blocked file://, so structural HTML/embedded-image checks were performed without claiming visual layout verification.
+
+Exercise: add one observation and one hypothesis to a run, export the package and find the two levels in JSON/HTML. Questions: What extra evidence would turn that hypothesis into a justified cause? Which files let another engineer reproduce the settings? Why should report hashes not be presented as proof of physical camera behavior?
+
+Tuning and Reporting completion awaits user review. Linux and Embedded Backend (Milestone 7) remains unapproved.
