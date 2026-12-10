@@ -1,10 +1,10 @@
-# Progress — 2026-12-09
+# Progress — 2026-12-10
 
 ## Current state
 
 The user accepted Camera Controls and Basic 3A merge and authorized Automated Diagnostics (Milestone 5). Milestone 4 was committed as 968ff9172aea8971e6bddf1e7ca1f370e7379bbe, fast-forward merged to main, pushed and verified against GitHub remote main at https://github.com/aladinle/CameraDiagnosticLab.git. Git's default TLS backend could not resolve the local CA; the command-scoped Windows schannel certificate backend succeeded without disabling TLS verification.
 
-Current branch: codex/automated-camera-diagnostics. Automated Diagnostics is implemented, built, tested and independently reviewed; awaiting user delivery review. Milestone 5 changes are local and uncommitted, not merged/pushed. Do not begin Tuning and Reporting (Milestone 6) without approval.
+The user passed review and requested merging all completed milestones on 2026-12-10. Milestone 5 was committed as 753816bbdd705f972fc7f0519a7878fadcd0976c, fast-forward merged into main, pushed and verified against GitHub remote main. Milestones 1–5 are accepted and published. The diagnostics development branch is retained; the publication checkout is main. Tuning and Reporting (Milestone 6) remains unapproved and was not started.
 
 ## Automated Diagnostics delivered
 
@@ -17,6 +17,8 @@ Current branch: codex/automated-camera-diagnostics. Automated Diagnostics is imp
 - README, diagnostics guide, architecture, roadmap, learning sessions 14–17, dependency notices and investigation updated. No new package; Python 3.8+ is an external automation/test runtime (verified 3.11.4).
 
 ## Verification actually performed
+
+- Pre-publication recheck on 2026-12-10: CTest 6/6 passed in 18.72s; source/docs/scripts/config UTF-8 and whitespace checks passed. The following build, GUI and soak evidence was recorded at Milestone 5 delivery on 2026-12-09; those checks were not repeated for this publication-only update.
 
 - Final Release build/CMake regeneration succeeded with existing VS 2026/vcpkg environment. MSBuild again required outside-sandbox Windows SDK registry access; no application admin requirement.
 - Final full CTest: 6/6 passed in 18.19s: core 2.15s, pipeline 1.21s, pipeline_soak 5.52s, analysis 0.55s, controls 3.02s, diagnostics 5.74s.
@@ -36,7 +38,7 @@ Current branch: codex/automated-camera-diagnostics. Automated Diagnostics is imp
 
 ## Exact next task
 
-Wait for user review of Automated Diagnostics. Stay on codex/automated-camera-diagnostics for requested fixes. Merge/push Milestone 5 and begin Milestone 6 only after approval.
+Wait for explicit authorization before implementing Tuning and Reporting (Milestone 6). Milestones 1–5 have been accepted and published; use a development branch for any requested fixes. No further milestone work is scheduled or started.
 
 Investigation: docs/investigations/005-automated-diagnostics.md. Final source/docs whitespace, UTF-8 and strict evidence checks are recorded there.
 

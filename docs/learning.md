@@ -150,4 +150,4 @@ Verification: open/read/empty failures each recover to a clean frame-producing r
 
 Exercise: run configs/diagnostics-recovery.json and explain why a passed recovery still gives exit 1; then run the soak with timeout 45. Questions: What is restored by a fresh synthetic source versus a physical camera reset? Why must complete and passed be checked separately for partial reports? Which references must be released so completed cycles do not retain image buffers?
 
-Automated Diagnostics delivery awaits review. Tuning and Reporting (Milestone 6) remains unapproved.
+Automated Diagnostics was accepted and published on 2026-12-10. Tuning and Reporting (Milestone 6) remains unapproved.
