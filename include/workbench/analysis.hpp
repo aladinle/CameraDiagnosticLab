@@ -1,6 +1,7 @@
 #pragma once
 #include "workbench/capture.hpp"
 #include "workbench/metrics.hpp"
+#include "workbench/white_balance.hpp"
 #include <optional>
 namespace workbench {
 struct AnalysisRequest {
@@ -8,11 +9,17 @@ struct AnalysisRequest {
     std::optional<cv::Rect> roi;
     std::uint64_t noise_request = 0; // Increment to start a new 32-frame measurement.
     bool static_scene_confirmed = false;
+    bool software_white_balance = false;
+    std::shared_ptr<const ControlState> session_controls;
 };
 struct AnalysisResult {
     AnalysisRequest request;
     std::optional<ImageMetrics> metrics, reference_metrics;
     TemporalNoiseResult noise;
+    std::shared_ptr<const ControlState> noise_controls;
+    std::optional<SoftwareWhiteBalance> white_balance;
+    cv::Mat white_balance_rgb;
+    std::optional<ImageMetrics> white_balance_metrics;
     std::string error, reference_error;
 };
 struct AnalysisStatus {

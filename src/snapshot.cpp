@@ -1,4 +1,5 @@
 #include "workbench/snapshot.hpp"
+#include "workbench/control_report.hpp"
 #include <opencv2/imgcodecs.hpp>
 #include <atomic>
 #include <fstream>
@@ -43,7 +44,7 @@ std::filesystem::path save_snapshot(const Frame& frame, const std::filesystem::p
                  << ",\n  \"injected_faults\": [],\n  \"camera_index\": " << frame.source.camera_index
                  << ",\n  \"synthetic_settings\": ";
         if (frame.source.kind==SourceKind::Synthetic) {
-            metadata << "{\"scene\":\"" << (frame.source.scene==SyntheticScene::StaticNoise ? "static_gray_noise" : "moving_bars")
+            metadata << "{\"scene\":\"" << synthetic_scene_name(frame.source.scene)
                 << "\",\"configured_sigma_dn\":";
             if (frame.source.scene==SyntheticScene::StaticNoise)
                 metadata << frame.source.noise_sigma << ",\"seed\":" << frame.source.seed;
@@ -62,7 +63,8 @@ std::filesystem::path save_snapshot(const Frame& frame, const std::filesystem::p
                  << ",\n  \"processed_monotonic_ns\": "
                  << std::chrono::duration_cast<std::chrono::nanoseconds>(frame.processed_at.time_since_epoch()).count()
                  << ",\n  \"timestamp_origin\": \"application_read_completion_not_sensor_exposure\""
-                 << ",\n  \"saved_unix_us\": " << ticks << "\n}\n";
+                 << ",\n  \"saved_unix_us\": " << ticks << ",\n  \"frame_controls\": ";
+        write_controls_json(metadata,frame.controls);metadata<<"\n}\n";
         metadata.close();
         return image;
     } catch (...) {

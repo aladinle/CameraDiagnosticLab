@@ -1,4 +1,4 @@
-# Architecture — Image Quality Analyzer
+# Architecture — Camera Controls and Basic 3A
 
 ## Components and flow
 
@@ -90,4 +90,19 @@ TemporalNoise stores two CV_64F ROI-sized matrices (per-pixel mean and M2), plus
 
 The UI holds one before reference; old references can remain briefly alive in the bounded in-flight/pending/latest result and pending export. Each export retains one immutable AnalysisResult, preserving its own current/reference images, metrics, ROI and noise sample evidence even if the user changes selection. The report uses a unique snapshot bundle and removes only that bundle on failure. It serializes explicit definitions and limitations, with escaped error strings and classic-locale finite output from calculated metrics. Unused synthetic settings are null; applied static-noise sigma is validated. These are artifact reports, not a persistence/history subsystem.
 
-Main-thread texture upload/context cleanup is unchanged. An additional reference texture is reused until shutdown. Requested ROI is orange while pending; computed ROI is cyan and comes from the corresponding result. The display-submission timer now includes analysis waiting for the shown frame, while capture processing_ms continues to describe RGB preparation only. The analysis worker joins during shutdown before frame/graphics owners are destroyed. It has no hardware calls; shutdown waits for the current finite calculation. The existing camera-driver and filesystem blocking limitations remain.
+Main-thread texture upload/context cleanup is unchanged. An additional reference texture is reused until shutdown. Requested ROI is orange while pending; computed ROI is cyan and comes from the corresponding result. The display-submission timer now includes analysis waiting for the shown frame, while capture processing_ms describes RGB preparation plus optional control-feedback calculation. The analysis worker joins during shutdown before frame/graphics owners are destroyed. It has no hardware calls; shutdown waits for the current finite calculation. The existing camera-driver and filesystem blocking limitations remain.
+
+
+## Controls / feedback extension
+
+CaptureSource has optional controls/read/write/backend/identity methods; its default reports unsupported controls. SyntheticSource exposes a deterministic simulated actuator model. WebcamSource retains OpenCV capture and owns a native DirectShow auxiliary control filter, with COM objects/apartment RAII. Windows SDK ole32/oleaut32/strmiids are linked on Windows only; other platforms report unavailable controls.
+
+The owner enqueues at most eight ControlCommands. The capture worker drains them between reads, validates finite ranges/steps/modes, applies source controls, and appends bounded history (120, oldest evicted). Stop clears waiting writes. No mutex is held across source/COM calls. Experiment is a camera-independent decision state machine; all actual writes remain on the capture worker, including initial manual-mode requests and focus restoration. An executing driver call can still block.
+
+When an experiment is active, captured frames ask the RGB processing worker for scalar brightness/sharpness feedback. This uses raw BGR, not software-WB pixels or the UI-selected ROI. The capture worker consumes only new feedback with matching control revision and reported actuator value, skips two observed frames after writes, and runs bounded AE/focus logic. This is application settling evidence, not sensor timing. The processing_ms diagnostic includes optional feedback calculation; analyzer work remains separate.
+
+ControlState is mutable only inside the capture worker. Immutable shared snapshots carry discovered properties, requested/readback evidence, history, revision, device identity and experiment results. One snapshot is attached before a read to each Frame; status exposes the latest snapshot. Keeping earlier frames/references therefore preserves their original control evidence. Physical verification is never inferred from setter/readback success. Native identity uses DevicePath around open and before writes; accepted auxiliary-filter settings still need physical stream verification.
+
+The analyzer independently performs optional gray-world WB on derived pixels, then builds corrected RGB and metrics before publishing any WB result fields. Each image view receives explicit matching ROI metrics independent of mouse selection. Its temporal accumulator retains the initial control snapshot and cancels collecting experiments when revision/readback/mode/identity changes. Completed measurement provenance stays separate from later frame/session settings.
+
+Exports distinguish current-frame, reference-frame, session-at-analysis-request, and temporal-measurement-start controls. This avoids assigning later restore/convergence state to earlier pixels. AE terminal observations retain feedback/frame IDs even when no final write occurs. Focus results retain at most nine position/score samples and explicit restore setter/readback status. No unbounded parameter history or persistence service was added. See docs/controls.md for formulas, native units, limits and unverified hardware behavior.

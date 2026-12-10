@@ -1,5 +1,6 @@
 #pragma once
 #include <opencv2/core.hpp>
+#include "workbench/controls.hpp"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -14,7 +15,8 @@
 namespace workbench {
 using Clock = std::chrono::steady_clock;
 enum class SourceKind { Synthetic, Webcam };
-enum class SyntheticScene { MovingBars, StaticNoise };
+enum class SyntheticScene { MovingBars, StaticNoise, FocusChart };
+const char* synthetic_scene_name(SyntheticScene scene);
 struct SourceConfig {
     SourceKind kind = SourceKind::Synthetic;
     int camera_index = 0;
@@ -32,12 +34,19 @@ struct Frame {
     Clock::time_point enqueued_at;
     Clock::time_point processing_started_at;
     Clock::time_point processed_at;
+    std::shared_ptr<const ControlState> controls;
+    bool measure_control_feedback = false;
+    std::optional<ControlFeedback> control_feedback;
 };
 class CaptureSource {
 public:
     virtual ~CaptureSource() = default;
     virtual void open() = 0;
     virtual cv::Mat read() = 0;
+    virtual ControlList controls() {return unavailable_controls("This source does not expose controls.");}
+    virtual ControlReply set_control(ControlRequest) {return {false,{}, {},"Controls unavailable for this source."};}
+    virtual std::string control_backend() const {return "No control backend";}
+    virtual std::string control_identity() const {return "Unknown";}
 };
 std::unique_ptr<CaptureSource> make_source(SourceConfig config);
 cv::Mat synthetic_frame(std::uint64_t index);
@@ -60,6 +69,7 @@ struct CaptureStatus {
     std::shared_ptr<const Frame> latest;
     std::uint64_t run_id = 0;
     PipelineStats stats;
+    std::shared_ptr<const ControlState> controls;
 };
 class CaptureSession {
 public:
@@ -76,6 +86,7 @@ public:
     void request_stop(); // Nonblocking; driver calls cannot be interrupted portably.
     void stop(); // Requests cancellation and joins both workers. Destructor also joins.
     CaptureStatus status() const;
+    bool submit_control(ControlCommand command); // Capacity eight; reject newest on overflow.
     std::shared_ptr<const Frame> acquire_display_frame();
     void record_display_submission(const std::shared_ptr<const Frame>& frame);
 private:
@@ -87,6 +98,7 @@ private:
     std::condition_variable wake_;
     CaptureStatus status_;
     std::deque<std::shared_ptr<Frame>> queue_;
+    std::deque<ControlCommand> control_commands_;
     bool acquisition_done_ = false;
     std::uint64_t next_run_id_ = 0;
     std::uint64_t last_submitted_id_ = 0;

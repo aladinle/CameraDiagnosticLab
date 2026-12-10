@@ -38,3 +38,10 @@ Tests use uniform images, a 0..255 ramp, a 2x2 checker with analytically known L
 Export PNGs preserve full original-resolution pixels, even when metrics use a smaller ROI. analysis.json contains metrics and 256 histogram bins, identity/settings, reference and geometry/deltas, user acknowledgment, temporal result/span, error strings, and definitions/limitations. metadata.json contains capture timestamps. The source image frame ID may be later than a completed temporal measurement's last sample; interpret that measurement using its own recorded sample span.
 
 Official definitions: [OpenCV grayscale conversions](https://github.com/opencv/opencv/blob/4.12.0/modules/imgproc/doc/colors.markdown), [Laplacian API](https://legacy-docs.opencv.org/4.x/d4/d86/group__imgproc__filter.html). The chosen statistics, thresholds, boundary behavior and experimental controls are application decisions, documented here and tested rather than inferred from hardware.
+
+
+## Control and software-WB extension
+
+Raw metrics/noise calculations still use decoded captured BGR. When control revision, readback/mode or identity changes during collection, cancel the controlled temporal experiment and retain its original control provenance. Synthetic scene sigma is specified before the simulated actuator transforms, so nondefault exposure/gain/color/blur can alter measured variation. Completed noise results retain their own controls_at_measurement_start and frame span.
+
+Optional gray-world WB produces a separate full-frame image, channel gains and corrected metrics; it does not mutate raw pixels or feed AE/focus/noise. Camera exposure/gain/WB/focus commands and software WB are different stages. Their definitions, bounds and physical-verification limits are in docs/controls.md.

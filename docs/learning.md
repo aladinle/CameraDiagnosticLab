@@ -79,3 +79,40 @@ Static textured frames repeat unchanged and must yield temporal RMS zero even th
 Exercise: run Static gray + simulated noise at sigma 0, then 8, keeping the same ROI; collect/export 32 frames for each. Predict both temporal RMS and brightness before inspecting results. Questions: Why does repeating the same frame ID not provide another noise sample? What camera/scene variables must be fixed before interpreting temporal variation? What evidence would distinguish ISP temporal denoising from lower raw sensor noise?
 
 Detailed formulas and limitations are in docs/metrics.md. Image Quality Analyzer completion awaits user review; Camera Controls and Basic 3A remains unapproved.
+
+
+## Session 10 (~2 hours): camera controls as evidence, not assumptions
+
+Feature: exposure/gain/WB-temperature/focus discovery, mode/range validation and capture-thread writes. An OpenCV numeric get result alone cannot reliably establish support. The Windows adapter queries documented DirectShow GetRange/Get and matches the unique DevicePath before/after open and before writes. It uses an auxiliary control filter, so accepted Set and matching Get are backend observations, not proof that OpenCV's active stream or optics changed. Unknown support or unavailable controls stay disabled with a reason. Ambiguous current mode blocks automatic experiments, while known manual capability can still allow manual Apply. COM apartment/interfaces belong to the capture thread and are released with RAII.
+
+Requested value, setter acceptance, reported value/mode, and physical verification are separate fields. The fake backend test deliberately accepts -6 and reports -5.75; the app must preserve both and leave physical verification false. A source/command queue gate verifies eight pending commands, rejection of the ninth, and discarding queued writes on Stop. A 131-write test retains exactly 120 history entries and counts 11 evictions. Worker-affinity tests check open/read/set/destruction on the same capture thread.
+
+Exercise: inspect the synthetic Exposure row and identify each evidence field; compare its simulated log2 scale with documented DirectShow log2(seconds). Questions: Why can setter success fail to establish a camera image change? Why are arbitrary gain units not automatically dB? What would you record to verify an exposure change physically?
+
+## Session 11 (~2 hours): bounded exposure feedback
+
+Feature: a brightness-target feedback experiment that requests manual exposure rather than modifying captured brightness. RGB processing computes raw-image feedback away from the UI. The capture worker ignores stale control revisions/values and duplicate feedback frames. After two observed settling frames, the correction is log2(target/observed), limited to one exposure unit and quantized to discovered range/step. Tolerance, 24-update limit and a 10-second observation limit prevent an endless feedback loop. These checks cannot interrupt a blocked camera driver.
+
+The simple synthetic multiplier is not shutter integration or shot noise, but provides a deterministic control experiment. Tests start at -7 with brightness 16 and target 128; three updates reach -4. The live synthetic source test reaches target and retains terminal feedback/frame identity, including the converged observation that does not issue another write. Last manual exposure/mode is deliberately retained; it is not automatically restored to backend auto.
+
+Exercise: use the static synthetic chart, lower simulated exposure, choose target 128 and start AE; inspect requested exposure and observed brightness histories. Questions: Why use logarithms for a log2 exposure actuator? What happens when the step grid cannot reach the tolerance? Why is decoded-mean convergence weaker evidence than a verified physical exposure response?
+
+## Session 12 (~2 hours): white balance stages
+
+Feature: physical/backend WB-temperature requests remain separate from software gray-world WB. Software WB derives gains from ROI channel means, applies bounded channel scaling to a new image, and publishes corrected image/RGB/metrics together after success. It leaves raw captured pixels unchanged and does not feed AE/focus/raw temporal noise. Known BGR [50,100,150] becomes [100,100,100] under gains [2,1,2/3]; black stays black and original pixels are tested unchanged.
+
+Gray-world assumes average neutrality. A colored scene can produce a wrong correction; missing or clipped channel information cannot be recovered. This is post-capture image processing, not ISP tuning or a camera control. The raw and corrected panels use their own matching ROI metrics, independent of mouse-selection enablement.
+
+Exercise: enable Software WB, choose a neutral ROI and a colored ROI, then compare gains, clipping and corrected images. Questions: Which operation sends a request to the camera backend? Why can software WB change brightness/clipping? Why should a controlled raw temporal-noise measurement not silently switch to auto-corrected images?
+
+## Session 13 (~2 hours): focus scoring and controlled state
+
+Feature: bounded lens-position sweep with up to nine discovered positions, two observed settling frames and three scores per position. The score is the existing scene/noise-dependent Laplacian variance. The sweep records position/readback/score/timing, then requests initial position/mode back. Restore acceptance and matching readback are separate from actual lens-motion verification. Cancel, timeout, Stop and command replacement also attempt restoration; rejection is surfaced.
+
+A static fine-detail synthetic chart and blur model have a known best model position 5. Tests recover that score peak, verify restore on completion/cancel/Stop, and retain an injected restore rejection. This verifies software control flow and scoring, not physical autofocus or optical distance calibration.
+
+Control changes within a run also invalidate an active temporal-noise experiment. Tests change revision or reported mode and require cancellation while retaining the measurement-start control snapshot. Completed noise results keep their own original control provenance, rather than being relabeled with later settings. Reports distinguish frame controls, reference controls and later session/experiment state.
+
+Exercise: run the simulated focus sweep, inspect all nine position scores, and compare restore setter acceptance with restore readback match. Questions: Why can a high noise level increase a focus score? Why are two application frames not proof a real lens settled? Why must measurement settings be stored with the measurement rather than read from the current UI later?
+
+Camera Controls and Basic 3A completion awaits review. Automated Diagnostics remains unapproved.

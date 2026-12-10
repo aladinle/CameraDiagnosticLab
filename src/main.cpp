@@ -2,6 +2,7 @@
 #include "workbench/snapshot.hpp"
 #include "workbench/analysis.hpp"
 #include "workbench/report.hpp"
+#include "workbench/controls_ui.hpp"
 #include <array>
 #include <cmath>
 #include <cfloat>
@@ -104,13 +105,18 @@ public:
 int main(int argc, char** argv) {
     try {
         cv::setNumThreads(1); // Configure process-wide OpenCV operations before workers.
+        const bool controls_smoke=argc==2 && std::string(argv[1])=="--controls-smoke-test";
         const bool smoke = argc == 2 && std::string(argv[1]) == "--smoke-test";
         Desktop desktop; desktop.initialize();
-        Texture texture, reference_texture;
+        Texture texture, reference_texture, wb_texture;
+        workbench::ControlPanel control_panel;
         workbench::CaptureSession capture;
         workbench::AnalysisSession analyzer;
         int selection = 0, camera_index = 0, scene = 0;
         float sigma = 8;
+        bool software_wb=false;
+        std::shared_ptr<const workbench::AnalysisResult> wb_uploaded;
+        int control_smoke_phase=0;double smoke_target=128;bool control_smoke_saved=false;
         char output[1024] = "captures";
         std::future<std::filesystem::path> saving;
         std::string save_message;
@@ -130,6 +136,10 @@ int main(int argc, char** argv) {
             config.scene = workbench::SyntheticScene::StaticNoise;
             capture.start(config); scene = 1; static_confirmed = true; noise_token = 1;
             roi_enabled = true; roi_values[0]=32; roi_values[1]=32; roi_values[2]=128; roi_values[3]=128;
+        }
+        if(controls_smoke) {
+            workbench::SourceConfig config;config.scene=workbench::SyntheticScene::FocusChart;
+            capture.start(config);scene=2;static_confirmed=true;software_wb=true;
         }
         while (true) {
             glfwPollEvents();
@@ -153,6 +163,8 @@ int main(int argc, char** argv) {
             if (analysis && (!displayed || analysis->request.frame->run_id != displayed->run_id)) analysis.reset();
             auto shown = analysis ? analysis->request.frame : nullptr;
             if (shown && shown!=uploaded) { texture.upload(shown->rgb); uploaded=shown; }
+            if(analysis && analysis->white_balance && analysis!=wb_uploaded) {wb_texture.upload(analysis->white_balance_rgb);wb_uploaded=analysis;}
+            if(!analysis || !analysis->white_balance) wb_uploaded.reset();
             auto shown_reference = analysis ? analysis->request.reference : nullptr;
             if (!shown_reference) reference_uploaded.reset();
             if (shown_reference && shown_reference!=reference_uploaded) {
@@ -162,8 +174,8 @@ int main(int argc, char** argv) {
             const auto* viewport = ImGui::GetMainViewport();
             ImGui::SetNextWindowPos(viewport->WorkPos); ImGui::SetNextWindowSize(viewport->WorkSize);
             ImGui::Begin("Workbench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
-            ImGui::TextColored(ImVec4(.3f,.8f,.9f,1),"CAMERA LAB / IMAGE QUALITY ANALYZER");
-            ImGui::TextDisabled("Measure code values, compare frames, and preserve evidence");
+            ImGui::TextColored(ImVec4(.3f,.8f,.9f,1),"CAMERA LAB / CONTROLS AND BASIC 3A");
+            ImGui::TextDisabled("Discover controls, inspect evidence, and run bounded 3A experiments");
             ImGui::BeginDisabled(active || closing);
             ImGui::SetNextItemWidth(ImGui::GetFontSize()*18);
             const char* sources[]={"Synthetic","Webcam / DirectShow"};
@@ -171,15 +183,15 @@ int main(int argc, char** argv) {
             if (selection==1) { ImGui::SetNextItemWidth(ImGui::GetFontSize()*5); ImGui::InputInt("Index",&camera_index); }
             else {
                 ImGui::SetNextItemWidth(ImGui::GetFontSize()*21);
-                const char* scenes[]={"Moving color bars","Static gray + simulated noise"};
-                ImGui::Combo("Scene",&scene,scenes,2);
+                const char* scenes[]={"Moving color bars","Static gray + simulated noise","Static focus chart"};
+                ImGui::Combo("Scene",&scene,scenes,3);
                 if (scene==1) { ImGui::SetNextItemWidth(ImGui::GetFontSize()*12); ImGui::SliderFloat("Sigma DN (seed 12345)",&sigma,0,32,"%.1f"); }
             }
             if (ImGui::Button("Start capture")) {
                 workbench::SourceConfig config;
                 config.kind=selection==0 ? workbench::SourceKind::Synthetic : workbench::SourceKind::Webcam;
                 config.camera_index=camera_index;
-                config.scene=scene==1 ? workbench::SyntheticScene::StaticNoise : workbench::SyntheticScene::MovingBars;
+                config.scene=scene==1 ? workbench::SyntheticScene::StaticNoise : scene==2 ? workbench::SyntheticScene::FocusChart : workbench::SyntheticScene::MovingBars;
                 config.noise_sigma=sigma;
                 capture.start(config);
             }
@@ -197,9 +209,9 @@ int main(int argc, char** argv) {
                 ImGui::Text("Application drops: processing %llu | display %llu | stop/error %llu | analysis requests %llu",
                     static_cast<unsigned long long>(s.processing_drops),static_cast<unsigned long long>(s.display_drops),
                     static_cast<unsigned long long>(s.shutdown_discards),static_cast<unsigned long long>(analysis_status.replaced_requests));
-                ImGui::Text("Latest ms: queue %.2f | RGB %.2f | read-to-processed %.2f | read-to-display %.2f",
+                ImGui::Text("Latest ms: queue %.2f | RGB/feedback %.2f | read-to-processed %.2f | read-to-display %.2f",
                     s.queue_wait_ms,s.processing_ms,s.capture_to_processed_ms,s.display_latency_ms);
-                ImGui::TextWrapped("RGB timing excludes analysis. Display submission includes analysis lag when an analyzed frame is shown. Camera/transport losses and exposure timing: unknown.");
+                ImGui::TextWrapped("RGB/feedback timing excludes analysis. Display submission includes analysis lag when an analyzed frame is shown. Camera/transport losses and exposure timing: unknown.");
             }
             ImGui::TextUnformatted("Output directory"); ImGui::SameLine();
             ImGui::SetNextItemWidth(-1); ImGui::InputText("##output",output,sizeof(output));
@@ -214,6 +226,16 @@ int main(int argc, char** argv) {
             ImGui::Separator();
             const float left_width=std::min(ImGui::GetFontSize()*30,ImGui::GetContentRegionAvail().x*.43f);
             ImGui::BeginChild("Measurements",ImVec2(left_width,0),ImGuiChildFlags_Borders);
+            control_panel.draw(capture,status,static_confirmed,closing);
+            ImGui::Separator();
+            ImGui::Checkbox("Software WB / gray-world (post-capture)",&software_wb);
+            ImGui::TextWrapped("Software channel scaling changes a derived image; it is not physical white balance control or ISP tuning.");
+            if(analysis && analysis->white_balance) {
+                const auto& gains=analysis->white_balance->gains_bgr;
+                ImGui::Text("Software gains B/G/R %.3f / %.3f / %.3f",gains[0],gains[1],gains[2]);
+                ImGui::Text("Corrected mean %.2f / sharpness %.2f",analysis->white_balance_metrics->mean,analysis->white_balance_metrics->laplacian_variance);
+            }
+            ImGui::Separator();
             ImGui::TextUnformatted("Region of interest");
             ImGui::BeginDisabled(!displayed || closing);
             ImGui::Checkbox("Use ROI",&roi_enabled);
@@ -263,7 +285,7 @@ int main(int argc, char** argv) {
             ImGui::Separator(); ImGui::TextUnformatted("Controlled temporal variation");
             ImGui::Checkbox("Scene and camera settings held fixed",&static_confirmed);
             const bool moving=shown && shown->source.kind==workbench::SourceKind::Synthetic && shown->source.scene==workbench::SyntheticScene::MovingBars;
-            ImGui::BeginDisabled(!active || !shown || !static_confirmed || moving || closing);
+            ImGui::BeginDisabled(!active || !shown || !static_confirmed || moving || closing || (status.controls && status.controls->experiment.active));
             if (ImGui::Button("Measure 32 observed frames")) ++noise_token;
             ImGui::EndDisabled();
             if (moving) ImGui::TextWrapped("Use the static synthetic scene for a controlled noise experiment.");
@@ -278,7 +300,7 @@ int main(int argc, char** argv) {
             ImGui::EndChild(); ImGui::SameLine();
             ImGui::BeginChild("Preview",ImVec2(0,0),ImGuiChildFlags_Borders);
             bool image_submitted=false;
-            auto draw_image=[&](const std::shared_ptr<const workbench::Frame>& frame, Texture& tex, ImVec2 space, bool selectable) {
+            auto draw_image=[&](const std::shared_ptr<const workbench::Frame>& frame, Texture& tex, ImVec2 space, bool selectable, const std::optional<workbench::ImageMetrics>& measured) {
                 if (!frame) { ImGui::TextDisabled("No frame"); return; }
                 const float scale=std::min(space.x/frame->bgr.cols,space.y/frame->bgr.rows);
                 if (scale<=0) return;
@@ -304,7 +326,6 @@ int main(int argc, char** argv) {
                         ImGui::GetWindowDrawList()->AddRect(ImVec2(origin.x+rect.x*scale,origin.y+rect.y*scale),
                             ImVec2(origin.x+(rect.x+rect.width)*scale,origin.y+(rect.y+rect.height)*scale),color,0,0,2);
                 };
-                const auto measured=analysis ? (selectable ? analysis->metrics : analysis->reference_metrics) : std::nullopt;
                 if (measured) outline(measured->roi,IM_COL32(70,220,240,255));
                 if (roi_enabled) {
                     const cv::Rect selected(roi_values[0],roi_values[1],roi_values[2],roi_values[3]);
@@ -317,17 +338,24 @@ int main(int argc, char** argv) {
                 if (shown->source.kind==workbench::SourceKind::Synthetic) {
                     if (shown->source.scene==workbench::SyntheticScene::StaticNoise)
                         ImGui::TextWrapped("Static gray, simulated sigma %.1f DN / seed %llu. Injected faults: none.",shown->source.noise_sigma,static_cast<unsigned long long>(shown->source.seed));
-                    else ImGui::TextWrapped("Moving color bars. Injected faults: none.");
+                    else ImGui::TextWrapped("%s. Injected faults: none.",workbench::synthetic_scene_name(shown->source.scene));
                 }
                 if (ImGui::BeginTabBar("Preview mode")) {
-                    if (ImGui::BeginTabItem("Current")) { draw_image(shown,texture,ImGui::GetContentRegionAvail(),true); ImGui::EndTabItem(); }
+                    if (ImGui::BeginTabItem("Current")) { draw_image(shown,texture,ImGui::GetContentRegionAvail(),true,analysis->metrics); ImGui::EndTabItem(); }
+                    if(ImGui::BeginTabItem("Software WB")) {
+                        if(analysis && analysis->white_balance && ImGui::BeginTable("Software comparison",2)) {
+                            ImGui::TableNextColumn();ImGui::TextUnformatted("Raw decoded capture\nBefore software correction");draw_image(shown,texture,ImGui::GetContentRegionAvail(),false,analysis->metrics);
+                            ImGui::TableNextColumn();ImGui::TextUnformatted("Software gray-world\nPost-capture WB");draw_image(shown,wb_texture,ImGui::GetContentRegionAvail(),true,analysis->white_balance_metrics);ImGui::EndTable();
+                        } else ImGui::TextWrapped("Enable Software WB to derive a corrected image. Raw capture remains unchanged.");
+                        ImGui::EndTabItem();
+                    }
                     if (ImGui::BeginTabItem("Before / after")) {
                         if (shown_reference) {
                             if (ImGui::BeginTable("Comparison",2)) {
                                 ImGui::TableNextColumn(); ImGui::TextUnformatted("Before / frozen reference");
-                                draw_image(shown_reference,reference_texture,ImGui::GetContentRegionAvail(),false);
+                                draw_image(shown_reference,reference_texture,ImGui::GetContentRegionAvail(),false,analysis->reference_metrics);
                                 ImGui::TableNextColumn(); ImGui::TextUnformatted("After / current analyzed frame");
-                                draw_image(shown,texture,ImGui::GetContentRegionAvail(),true); ImGui::EndTable();
+                                draw_image(shown,texture,ImGui::GetContentRegionAvail(),true,analysis->metrics); ImGui::EndTable();
                             }
                         } else ImGui::TextWrapped("Choose Keep as before to freeze a reference frame.");
                         ImGui::EndTabItem();
@@ -337,10 +365,10 @@ int main(int argc, char** argv) {
             } else ImGui::TextWrapped(displayed ? "Analyzing the first frame..." : "Choose a source and Start capture. Synthetic input needs no hardware.");
             ImGui::EndChild();
             if (displayed && !closing) {
-                workbench::AnalysisRequest request{displayed,reference,{},noise_token,static_confirmed};
+                workbench::AnalysisRequest request{displayed,reference,{},noise_token,static_confirmed,software_wb,status.controls};
                 if (roi_enabled) request.roi=cv::Rect(roi_values[0],roi_values[1],roi_values[2],roi_values[3]);
                 if (!requested || request.frame!=last_request.frame || request.reference!=last_request.reference || request.roi!=last_request.roi ||
-                    request.noise_request!=last_request.noise_request || request.static_scene_confirmed!=last_request.static_scene_confirmed) {
+                    request.noise_request!=last_request.noise_request || request.static_scene_confirmed!=last_request.static_scene_confirmed || request.software_white_balance!=last_request.software_white_balance || request.session_controls!=last_request.session_controls) {
                     analyzer.submit(request); last_request=std::move(request); requested=true;
                 }
             }
@@ -350,6 +378,30 @@ int main(int argc, char** argv) {
             ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
             if (image_submitted && width>0 && height>0) capture.record_display_submission(shown);
             glfwSwapBuffers(desktop.window);
+            if(controls_smoke && analysis && status.controls && status.state==workbench::CaptureState::Running) {
+                const auto& cs=*status.controls;
+                if(control_smoke_phase==0) {
+                    smoke_target=analysis->metrics->mean;
+                    if(capture.submit_control({workbench::ControlCommandKind::Set,{workbench::ControlId::Exposure,-6,false}}))control_smoke_phase=1;
+                } else if(control_smoke_phase==1 && cs.values[0].reported==-6) {
+                    if(capture.submit_control({workbench::ControlCommandKind::StartAutoExposure,{},smoke_target,true}))control_smoke_phase=2;
+                } else if(control_smoke_phase==2 && cs.experiment.kind==workbench::ExperimentKind::AutoExposure && !cs.experiment.active) {
+                    if(!cs.experiment.converged)throw std::runtime_error("Controls smoke: simulated AE did not converge.");
+                    if(analysis->request.session_controls && analysis->request.session_controls->experiment.kind==workbench::ExperimentKind::AutoExposure && !analysis->request.session_controls->experiment.active && analysis->request.session_controls->experiment.converged) {
+                        workbench::save_analysis(*analysis,"captures/controls-smoke-ae");
+                        if(capture.submit_control({workbench::ControlCommandKind::StartFocusSweep,{},128,true}))control_smoke_phase=3;
+                    }
+                } else if(control_smoke_phase==3 && cs.experiment.kind==workbench::ExperimentKind::FocusSweep && !cs.experiment.active &&
+                    analysis->request.session_controls && analysis->request.session_controls->experiment.kind==workbench::ExperimentKind::FocusSweep &&
+                    !analysis->request.session_controls->experiment.active && analysis->request.session_controls->experiment.restore_readback_matches==true &&
+                    analysis->request.frame->controls && analysis->request.frame->controls->revision==cs.revision && analysis->white_balance) {
+                    if(cs.experiment.focus_samples.size()!=9 || cs.experiment.best_focus!=5 || cs.experiment.restore_accepted!=true || cs.experiment.restore_readback_matches!=true)
+                        throw std::runtime_error("Controls smoke: focus sweep/restore result invalid.");
+                    workbench::save_analysis(*analysis,"captures/controls-smoke-focus");control_smoke_saved=true;
+                    glfwSetWindowShouldClose(desktop.window,GLFW_TRUE);
+                }
+            }
+            if(controls_smoke && workbench::Clock::now()-launched>std::chrono::seconds(25))throw std::runtime_error("Controls GUI smoke timeout.");
             if (smoke) {
                 if (shown) ++rendered_frames;
                 if (shown && (!previous_smoke || shown->id!=previous_smoke->id)) {
@@ -367,6 +419,8 @@ int main(int argc, char** argv) {
             }
         }
         capture.stop();
+        if(controls_smoke && !control_smoke_saved)throw std::runtime_error("Controls smoke missing export.");
+        if(controls_smoke)std::cout<<"Controls GUI smoke passed: simulated AE convergence, nine-position focus sweep/readback restore, software WB, JSON/PNG, clean shutdown.\n";
         if (smoke && (!smoke_saved || !capture.status().stats.display_submitted)) throw std::runtime_error("GUI smoke missing export or display submission.");
         if (smoke) std::cout<<"Analyzer GUI smoke passed: "<<rendered_frames<<" renders, "<<distinct_frames<<" distinct frames, ROI/reference/32-frame noise/PNG/JSON, clean shutdown.\n";
         return 0;

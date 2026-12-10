@@ -1,6 +1,6 @@
 # Camera Diagnostics and Image Tuning Workbench
 
-A C++17 desktop camera learning lab. Milestones 1–3 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata, ROI image metrics, before/after comparison, and controlled temporal variation measurements. No Qt, new hardware, Python packages, or SQLite required.
+A C++17 desktop camera learning lab. Milestones 1–4 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata, ROI image metrics, before/after comparison, controlled temporal variation measurements, discovered camera controls, and labeled basic 3A experiments. No Qt, new hardware, Python packages, or SQLite required.
 
 ## Windows prerequisites
 
@@ -34,7 +34,7 @@ Headless-only build: append `-DWORKBENCH_BUILD_GUI=OFF` to configure in a separa
 
 ## Using the viewer and Image Quality Analyzer
 
-Select Synthetic and a scene, then Start capture. Moving color bars reset deterministically on restart. Static gray + simulated noise produces independent seeded Gaussian samples around code value 128, with sigma 0..32 DN and seed 12345. No changing text overlay is placed inside this measurement scene. Stop retains the last image, labeled as such. Source selection is disabled until capture stops. Webcam uses a numeric device index and Windows DirectShow; discovery and controls belong to later milestones. Camera resolution is backend-selected and shown from actual frames.
+Select Synthetic and a scene, then Start capture. Moving color bars reset deterministically on restart. Static gray + simulated noise produces independent seeded Gaussian samples around code value 128, with sigma 0..32 DN and seed 12345. No changing text overlay is placed inside this measurement scene. Stop retains the last image, labeled as such. Source selection is disabled until capture stops. Webcam uses a numeric device index and Windows DirectShow. Its controls require successful native discovery; physical stream response is unverified. Camera resolution is backend-selected and shown from actual frames.
 
 Enter a UTF-8 output directory (relative paths use the process working directory), then Export PNG + metrics JSON. The save runs asynchronously; one save may be pending. Each capture gets a unique subdirectory containing `frame.png`, `metadata.json`, `analysis.json`, and `reference.png` when a reference exists. PNG uses original-resolution BGR pixels, independent of preview scaling. Metadata identifies synthetic/webcam, no injected faults, frame ID, dimensions, run ID, monotonic read/enqueue/processing times, timestamp meaning, and save wall-clock time. Monotonic values are meaningful within a running system and are not calendar timestamps. Output directory is editable per run; no settings database yet.
 
@@ -56,13 +56,30 @@ Scene motion, flicker, auto-exposure/white-balance changes, compression, and tem
 
 `analysis.json` exports source/scene settings actually applied, run/frame identity, ROI, all histogram bins/metrics, reference metrics and geometry checks/deltas, temporal sample span/result/errors, user acknowledgment and limitations. Webcam synthetic settings are null; moving-bars noise sigma/seed are null because they are unused. The bundle contains the analyzed original-resolution pixels, not a screenshot. Analysis errors do not stop capture. See docs/metrics.md for exact formulas and assumptions.
 
+## Camera controls and basic 3A
+
+Start Synthetic, preferably Static focus chart, then expand Camera controls and basic 3A in the left panel. Scroll within that panel to reach all controls and experiments. Exposure/gain/WB/focus have separate requested values, backend readback/mode, setter acceptance, range/step, units, and availability reasons. The synthetic model is labeled SIMULATED; backend auto is disabled there. Physical behavior always remains NOT VERIFIED.
+
+For webcam, discovery uses DirectShow GetRange/Get on an auxiliary control filter selected by unique DevicePath. Missing/changed identity or unsupported metadata disables controls. This is not the same filter instance as OpenCV's active capture graph: a successful write/readback does not prove the live stream or lens changed. Units and driver limitations are detailed in docs/controls.md. No webcam control or lens behavior has been verified in this environment.
+
+Apply sends a request to the capture worker; it never calls a driver from the UI. Values must be finite, inside the discovered range and on its step grid. The command queue holds eight entries and rejects new requests when full. A bounded 120-entry history and plots show requests, observed brightness, focus scores and convergence evidence.
+
+Confirm a fixed scene/settings before Start AE feedback experiment or Start focus scoring sweep. AE changes manual log2 exposure from decoded-image brightness feedback, with target tolerance, range/step, iteration and observation limits; it leaves the final manual value/mode. The focus sweep samples up to nine positions, reports scene-dependent scores and attempts to restore the initial setting/mode. Restore setter success and matching readback are separate from physical verification. Do not treat either experiment as validated camera tuning or physical autofocus.
+
+Software WB / gray-world is a separate checkbox. It computes channel gains on the chosen ROI and creates a post-capture image; raw capture stays intact. Open the Software WB tab to compare raw/corrected images. Exports add software_wb.png, gains, corrected metrics, and separately timed control/reference/session evidence. This is not ISP tuning or a physical white-balance request. An active temporal-noise measurement cancels when control revision/readback changes.
+
+Hardware-free real-window controls smoke (simulated AE, focus scoring/restore, software WB, export, then clean close):
+```powershell
+.\build\Release\camera_workbench.exe --controls-smoke-test
+```
+
 ## Pipeline diagnostics and tests
 
 Capture, RGB preparation, image analysis, and graphics use separate threads. The executables set OpenCV to one internal thread at startup, so image operations stay within the application workers rather than starting nested processing pools. The capture-to-processing FIFO holds three waiting frames and drops the oldest waiting frame on overflow. A latest-frame mailbox feeds the UI. Counters distinguish processing overflow, mailbox replacements before UI pickup, and stop/error discards. Hardware and transport losses are unknown. Per-run IDs and steady-clock timestamps reset/group frames when restarting.
 
-Timing shows queue residence, RGB conversion, read-to-processed, and read-to-CPU-display-submission latency. The last includes copy/queue/processing/UI work but excludes swap, compositor, scanout, and exposure. Values are latest samples; see docs/architecture.md for exact definitions and accounting. On a returned capture error, check/reconnect the source and press Start capture to reopen it. Automatic reconnect and stable hardware device IDs are not implemented.
+Timing shows queue residence, RGB preparation plus optional control feedback, read-to-processed, and read-to-CPU-display-submission latency. The last includes copy/queue/processing/UI work but excludes swap, compositor, scanout, and exposure. Values are latest samples; see docs/architecture.md for exact definitions and accounting. On a returned capture error, check/reconnect the source and press Start capture to reopen it. DevicePath is recorded for control identity checks; persistent-ID capture selection and automatic reconnect are not implemented.
 
-CTest runs four cases: core checks; deterministic pipeline overflow/stop/recovery/failure checks; a five-second warmed synthetic resource soak; and exact image metrics, ROI, temporal controls, worker recovery, comparison and export tests. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
+CTest runs five cases: core checks; deterministic pipeline overflow/stop/recovery/failure checks; a five-second warmed synthetic resource soak; exact image metrics, ROI, temporal controls, worker recovery, comparison and export tests; and control validation, software WB, AE, focus restoration, command/history bounds and worker-affinity tests. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
 
 For a longer local test (test executable only; allowed duration 1–600 seconds):
 ```powershell
@@ -78,4 +95,4 @@ For a longer local test (test executable only; allowed duration 1–600 seconds)
 - Full manifest dependency licenses are under vcpkg_installed/x64-windows/share. Do not redistribute only this README as license compliance.
 - OpenCV pkg-config failure with a download path containing spaces: use vcpkg's standard C:\vcpkg\downloads cache. See docs/investigations/001-dependency-setup.md.
 
-See docs/architecture.md, docs/learning.md, docs/roadmap.md, and docs/progress.md. Camera Controls and Basic 3A (Milestone 4) requires review approval; no background continuation is scheduled.
+See docs/architecture.md, docs/learning.md, docs/roadmap.md, and docs/progress.md. Automated Diagnostics (Milestone 5) requires review approval; no background continuation is scheduled.

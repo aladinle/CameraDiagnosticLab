@@ -2,11 +2,49 @@
 
 ## Current state
 
-Image Quality Analyzer (Milestone 3) was resumed by the user, implemented, built, tested and reviewed. Awaiting delivery review before Camera Controls and Basic 3A (Milestone 4); do not implement the next milestone without approval.
+Camera Controls and Basic 3A (Milestone 4) is implemented, built, tested and independently reviewed. Awaiting user delivery review. Do not begin Automated Diagnostics (Milestone 5) without approval.
 
-Current branch: feature/image-quality-analyzer. The analyzer source/tests/docs are local changes, not committed or published yet. Preserve pre-existing AGENTS.md/progress/roadmap authorization notes. Milestones 1–2 remain published on GitHub main at 73e4f170d06508833a3d448125865b9ba7ce0344, repository https://github.com/aladinle/CameraDiagnosticLab.git. No new remote, push, merge, or automatic continuation was performed/scheduled during analyzer implementation.
+The user accepted Image Quality Analyzer and authorized its merge plus the next milestone. Milestone 3 was committed as 18db234e36dce50ae57a4f49b02200b66c3a12d2, fast-forward merged into main and pushed to https://github.com/aladinle/CameraDiagnosticLab.git; the remote main hash was checked. Current development branch: feature/camera-controls-basic-3a. Milestone 4 changes are local and uncommitted; they have not been pushed or merged.
 
-## Image Quality Analyzer delivered
+## Camera Controls and Basic 3A delivered
+
+- Capture-worker-owned control discovery and requests for exposure, gain, white balance and focus. Separate support/range/step/units/mode, requested value, setter acceptance, backend readback and physical-verification evidence.
+- Windows DirectShow auxiliary control filter with DevicePath identity checks and RAII COM lifetime. Unsupported or ambiguous discovery is surfaced. This is a separate filter from OpenCV's stream, so readback cannot establish physical stream response.
+- Eight-entry pending-command queue, 120-entry history with eviction count, immutable per-frame control snapshots and explicit later session snapshots.
+- Clearly simulated manual actuator model and static focus chart; bounded manual exposure feedback, history/convergence plots, and up-to-nine-position focus scoring with initial-setting restore attempts.
+- Independent software gray-world WB: ROI-derived bounded gains, new corrected image/RGB/metrics, raw image preserved, raw/corrected comparison and PNG/JSON export. No ISP-tuning claim.
+- Temporal-noise collection cancels on control revision/readback/mode changes and retains the original measurement control evidence. Reports separately identify frame, reference, measurement-start and later session control state.
+- Roadmap, architecture, metrics, controls guide, learning sessions 10–13, investigation and dependency notices updated. No new package dependency; Windows SDK DirectShow libraries added.
+
+## Verification actually performed
+
+- CMake regeneration and final Release build succeeded with existing VS 2026/OpenCV/vcpkg configuration. MSBuild required execution outside the sandbox for Windows SDK registry access; the application does not require administrator privileges.
+- Final CTest: 5/5 passed: core 2.05s, pipeline 1.23s, pipeline_soak 5.52s, analysis 0.61s, controls 2.91s (individual durations from LastTest.log).
+- Controls real-window smoke passed: simulated AE convergence, nine-position focus sweep/readback restore, software WB, JSON/PNG export and clean shutdown. Legacy analyzer smoke passed: 65 renders, 32 distinct frames, ROI/reference/32-sample temporal collection/export and clean shutdown.
+- Strict JSON and PNG checks on final smoke bundles verified finite numbers, simulated/physical-verification labels, AE terminal feedback/error, focus nine positions/best model position 5/restore evidence, focus AE-only fields null, restored frame/session revision agreement, software-WB artifact/stage, and analyzer histogram/reference/32-sample evidence.
+- Deterministic tests cover validation/units, raw-preserving WB, AE convergence and terminal observation, focus scoring/cancel/timeout/restore failures, worker affinity, eight-command bound/Stop discard, 120-entry history and control-sensitive temporal cancellation.
+- Interactive native GUI inspection on an earlier equivalent build confirmed synthetic live preview, control evidence, Apply of the existing exposure value, and raw/corrected software-WB display; close returned exit 0. Clipboard-based numeric entry was blocked by the automation environment and was not verified. Subsequent ROI-metric, atomic publication and caption corrections were built, statically reviewed and smoke-tested; a complete final manual interaction pass is not claimed.
+- Independent review and follow-up found no remaining actionable correctness issue after fixing terminal AE feedback retention, control-sensitive noise cancellation/provenance, raw/corrected ROI metric selection, transactional WB result publication and reporting details. Final documentation wording was corrected to distinguish discovery failure from later write rejection, and RGB/feedback timing from analyzer timing.
+- Investigation: docs/investigations/004-camera-controls-basic-3a.md.
+
+## Remaining limits
+
+- No physical webcam stream/control/lens behavior was verified. Auxiliary DirectShow setter acceptance and readback do not prove an effect on OpenCV's active stream; physical verification remains false.
+- AE is a decoded-image manual-exposure experiment; focus is scene-dependent scoring. Two observed settling frames do not prove sensor/lens settling. Synthetic models are explicitly labeled and do not model sensor physics.
+- AE retains the final manual setting/mode. Focus attempts initial setting/mode restoration, with acceptance and matching readback reported separately; a failed restore is surfaced.
+- Driver open/read/control calls may block; observation timeouts cannot cancel a hung driver. Filesystem operations can also delay shutdown. No indefinite or hardware stability claim.
+- Existing metric calibration, capture/drop/timestamp, save atomicity and backend limitations remain. Software WB is post-capture processing, not ISP tuning.
+- No Automated Diagnostics product CLI, SQLite/history database, multi-camera capture, Linux backend or sensor-driver work was added.
+
+## Exact next task
+
+Wait for user review of Camera Controls and Basic 3A. Apply any requested fixes on feature/camera-controls-basic-3a. Merge/push Milestone 4 and begin Automated Diagnostics only after user approval. Do not automatically start another milestone.
+
+## Historical analyzer evidence
+
+The following records Milestone 3 delivery; current state above takes precedence.
+
+### Milestone 3 delivery record (historical)
 
 - Pure tested BGR8/ROI functions: 256-bin gray histogram, mean/min/max/population spatial standard deviation, inclusive <=5/>=250 clipping indicators, ksize=1 Laplacian variance with ROI-isolated reflect101 border.
 - Separate analyzer worker, at most one pending request, immutable current/reference/result ownership, analysis errors independent of capture, and stopped-frame ROI recalculation.
@@ -16,7 +54,7 @@ Current branch: feature/image-quality-analyzer. The analyzer source/tests/docs a
 - Async export of current/reference original PNGs, capture metadata and analysis.json with all histogram bins, metrics, ROI, identity/settings, comparison geometry/deltas, temporal sample span/errors, acknowledgment and definitions. Webcam synthetic settings and unused moving-bars noise settings are null.
 - Updated README, architecture, roadmap, metrics definitions, learning journal, investigation evidence and dependency notices. No new dependency; same pinned versions/licenses.
 
-## Verification actually performed
+### Milestone 3 verification (historical)
 
 - Release build succeeded with the existing VS 2026/OpenCV/vcpkg configuration. MSBuild needed execution outside the sandbox for Windows SDK registry reads, as before.
 - Final full CTest: 4/4 passed in 9.58s: core 2.22s, pipeline 1.26s, pipeline_soak 5.49s, analysis 0.60s. A subsequent small UI reference-pointer release change was built and GUI-smoke tested; test/core binaries did not change.
@@ -26,7 +64,7 @@ Current branch: feature/image-quality-analyzer. The analyzer source/tests/docs a
 - Independent review checked formulas, thread safety, bounds, ownership, error/report handling, tests, and documentation. Fixed ROI overlay/result mismatch, initial preview regression, unused synthetic settings, NaN-test false positive, and cached reference ownership; architecture diagram corrected. Reviewer found no additional metrics/report issue after follow-up.
 - Investigation: docs/investigations/003-image-quality-analyzer.md. Final whitespace/encoding checks cover tracked and newly created source/docs, with original third-party license texts preserved.
 
-## Remaining limits
+### Milestone 3 limitations at delivery (historical)
 
 - Physical webcam success, controls, unplug/reconnect, and hung-driver cancellation are still unverified; previous DirectShow/filesystem limitations remain.
 - Gray metrics operate on decoded code values, not linear luminance, raw sensor data, or calibrated saturation thresholds. Sharpness is texture/noise/scale dependent; temporal variation is not isolated sensor noise.
@@ -35,9 +73,6 @@ Current branch: feature/image-quality-analyzer. The analyzer source/tests/docs a
 - No automatic camera controls/3A, product diagnostic CLI, history/SQLite, video-file input, multi-camera support, Linux/embedded or driver work was added.
 - Source/worker/graphics resource evidence is bounded; no claim of indefinite or hardware stability. Exports are unique bundles but not crash-atomic.
 
-## Exact next task
-
-Wait for user review of Image Quality Analyzer. If fixes are requested, stay on feature/image-quality-analyzer. Only after explicit approval begin Camera Controls and Basic 3A (Milestone 4), starting with actual backend control discovery/units/support evidence. Publishing/merging analyzer changes requires user direction; the earlier merge/push request covered the then-existing Milestone 1–2 baseline.
 
 ## Historical foundation evidence
 

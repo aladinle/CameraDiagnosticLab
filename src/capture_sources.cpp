@@ -8,6 +8,10 @@
 #include <utility>
 
 namespace workbench {
+const char* synthetic_scene_name(SyntheticScene scene) {
+    switch(scene) {case SyntheticScene::MovingBars:return "moving_bars";case SyntheticScene::StaticNoise:return "static_gray_noise";case SyntheticScene::FocusChart:return "static_focus_chart";}
+    return "unknown";
+}
 cv::Mat synthetic_frame(std::uint64_t index) {
     cv::Mat image(480, 640, CV_8UC3);
     const cv::Scalar bars[] = {{255,255,255},{0,255,255},{255,255,0},{0,255,0},
@@ -35,20 +39,57 @@ namespace {
 class SyntheticSource final : public CaptureSource {
     std::uint64_t index_ = 0;
     SourceConfig config_;
+    ControlList controls_;
 public:
-    explicit SyntheticSource(SourceConfig config) : config_(config) {}
+    explicit SyntheticSource(SourceConfig config) : config_(config),controls_(unavailable_controls("Simulated controls")) {
+        const double lo[]={-8,1,2500,0},hi[]={0,4,7500,10},step[]={.25,.1,100,1},initial[]={-4,1,5000,5};
+        const char* units[]={"simulated log2 exposure", "simulated gain factor", "simulated Kelvin", "simulated lens position"};
+        for(std::size_t i=0;i<controls_.size();++i) {
+            auto& c=controls_[i];c.supported=c.manual_supported=c.simulated=true;
+            c.log2_exposure=i==0;
+            c.minimum=lo[i];c.maximum=hi[i];c.step=step[i];c.default_value=initial[i];c.reported=initial[i];
+            c.reported_auto=false;c.units=units[i];c.reason="SIMULATED actuator; no physical exposure/ISP/lens behavior.";
+        }
+    }
     void open() override { index_ = 0; }
     cv::Mat read() override {
         const auto index = index_++;
-        return config_.scene == SyntheticScene::StaticNoise ?
-            synthetic_noise_frame(index, config_.noise_sigma, config_.seed) : synthetic_frame(index);
+        cv::Mat image=config_.scene == SyntheticScene::StaticNoise ?
+            synthetic_noise_frame(index, config_.noise_sigma, config_.seed) : synthetic_frame(config_.scene==SyntheticScene::FocusChart ? 0 : index);
+        if(config_.scene==SyntheticScene::FocusChart) {
+            cv::rectangle(image,{0,0,640,70},cv::Scalar(24,24,24),-1);
+            cv::putText(image,"SYNTHETIC FOCUS CHART",{16,44},cv::FONT_HERSHEY_SIMPLEX,.8,{255,255,255},2);
+            for(int y=0;y<12;++y) for(int x=0;x<20;++x)
+                cv::rectangle(image,{100+x*20,100+y*20,20,20},cv::Scalar::all((x+y)%2 ? 220 : 30),-1);
+        }
+        const double exposure=*controls_[0].reported,gain=*controls_[1].reported,temp=*controls_[2].reported,focus=*controls_[3].reported;
+        if(exposure!=-4 || gain!=1 || temp!=5000) {
+            cv::Mat values;image.convertTo(values,CV_32F,std::exp2(exposure+4)*gain);
+            const double cast=(temp-5000)/10000;
+            cv::multiply(values,cv::Scalar(1+cast,1,1-cast),values);
+            values.convertTo(image,CV_8U);
+        }
+        if(focus!=5) cv::GaussianBlur(image,image,cv::Size(0,0),std::abs(focus-5)*.65);
+        return image;
     }
+    ControlList controls() override {return controls_;}
+    ControlReply set_control(ControlRequest request) override {
+        auto& c=controls_[control_index(request.id)];
+        if(!valid_control_request(c,request)) return {false,c.reported,c.reported_auto,"Invalid simulated control request; backend auto unsupported."};
+        c.reported=request.value;c.reported_auto=false;
+        return {true,c.reported,false,"SIMULATED actuator accepted; not hardware behavior."};
+    }
+    std::string control_backend() const override {return "SIMULATED exposure/gain/color/lens model";}
+    std::string control_identity() const override {return "Deterministic synthetic source; no camera hardware";}
+
 };
 class WebcamSource final : public CaptureSource {
     int index_;
     cv::VideoCapture camera_; // Created, accessed, and released on capture worker.
+    std::unique_ptr<NativeControls> controls_;
 public:
     explicit WebcamSource(int index) : index_(index) {}
+    ~WebcamSource() override {camera_.release();controls_.reset();}
     void open() override {
         if (index_ < 0) throw std::runtime_error("Camera index must be zero or greater.");
 #ifdef _WIN32
@@ -56,9 +97,11 @@ public:
 #else
         const int backend = cv::CAP_ANY;
 #endif
+        const auto identity=dshow_device_identity(index_);
         if (!camera_.open(index_, backend))
             throw std::runtime_error("Cannot open webcam " + std::to_string(index_) +
                 ". Check index, Windows camera privacy permissions, connection, and other camera apps.");
+        controls_=make_dshow_controls(index_,identity);
     }
     cv::Mat read() override {
         cv::Mat image;
@@ -68,6 +111,10 @@ public:
             throw std::runtime_error("Unsupported webcam format: expected 8-bit BGR with 3 channels.");
         return image;
     }
+    ControlList controls() override {return controls_ ? controls_->read() : unavailable_controls("Native controls unavailable on this platform.");}
+    ControlReply set_control(ControlRequest request) override {return controls_ ? controls_->set(request) : ControlReply{false,{}, {},"Native controls unavailable."};}
+    std::string control_backend() const override {return "DirectShow auxiliary control filter + OpenCV DSHOW capture; stream effect unverified";}
+    std::string control_identity() const override {return controls_ ? controls_->identity() : "Unknown";}
 };
 }
 std::unique_ptr<CaptureSource> make_source(SourceConfig config) {

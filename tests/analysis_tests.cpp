@@ -139,6 +139,21 @@ void worker_and_export() {
     auto done=session.status().latest;
     require(done->noise.complete && done->noise.samples==32,"Worker temporal collection completes");
     near(done->noise.rms_dn,0,0,"Worker static temporal result");
+    // A user control write or backend auto-mode/readback change invalidates a collecting experiment.
+    for(int change=0;change<2;++change) {
+        auto c1=std::make_shared<ControlState>();c1->initialized=true;c1->revision=1;c1->values[0].reported=-4;c1->values[0].reported_auto=false;
+        auto first=std::make_shared<Frame>(*frame);first->run_id=3+change;first->id=0;first->controls=c1;
+        session.submit({first,{}, {},static_cast<std::uint64_t>(2+change),true});
+        wait(session,[change](const auto& r){return r.request.frame->run_id==static_cast<std::uint64_t>(3+change) && r.noise.samples==1;});
+        auto c2=std::make_shared<ControlState>(*c1);
+        if(change==0)++c2->revision;else c2->values[0].reported_auto=true;
+        auto second=std::make_shared<Frame>(*first);second->id=1;second->controls=c2;
+        session.submit({second,{}, {},static_cast<std::uint64_t>(2+change),true});
+        auto canceled=wait(session,[](const auto& r){return !r.noise.error.empty();});
+        require(canceled->noise.error.find("control revision/readback")!=std::string::npos && !canceled->noise.complete,"Controls cancel active noise collection");
+        require(canceled->noise_controls==c1,"Noise retains original control evidence");
+    }
+
 }
 }
 int main() {
