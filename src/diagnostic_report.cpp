@@ -43,10 +43,12 @@ void write_diagnostic_report(const DiagnosticConfig& c,std::vector<DiagnosticRun
     out.imbue(std::locale::classic());out<<std::setprecision(15)<<std::boolalpha;
     bool passed=!runs.empty();for(const auto& r:runs) passed=passed && r.passed();
     const auto& f=c.faults;
-    out<<"{\"schema_version\":1,\"application_version\":\"0.5.0\",\"complete\":"<<complete
+    out<<"{\"schema_version\":1,\"application_version\":\"0.7.0\",\"complete\":"<<complete
        <<",\"passed\":"<<passed<<",\"report_unix_ms\":"<<std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()
        <<",\"config\":{\"source\":\""<<(c.source.kind==SourceKind::Synthetic ? "synthetic" : "webcam")
-       <<"\",\"camera_index\":"<<c.source.camera_index<<",\"scene\":";
+       <<"\",\"camera_index\":"<<c.source.camera_index<<",\"device_path\":";
+    if(c.source.kind==SourceKind::Webcam && !c.source.device_path.empty())json_string(out,c.source.device_path);else out<<"null";
+    out<<",\"selected_capture_backend\":";json_string(out,selected_capture_backend(c.source.kind));out<<",\"scene\":";
     if(c.source.kind==SourceKind::Synthetic) json_string(out,synthetic_scene_name(c.source.scene));else out<<"null";
     out<<",\"noise_sigma\":";if(c.source.kind==SourceKind::Synthetic && c.source.scene==SyntheticScene::StaticNoise) out<<c.source.noise_sigma;else out<<"null";
     out<<",\"seed\":";if(c.source.kind==SourceKind::Synthetic && c.source.scene==SyntheticScene::StaticNoise) out<<c.source.seed;else out<<"null";
@@ -55,7 +57,8 @@ void write_diagnostic_report(const DiagnosticConfig& c,std::vector<DiagnosticRun
        <<",\"recover\":"<<c.recover<<",\"faults\":{\"simulated\":"<<f.enabled()<<",\"open_error\":"<<f.open_error<<",\"error_at\":"<<f.error_at
        <<",\"empty_at\":"<<f.empty_at<<",\"freeze_at\":"<<f.freeze_at<<",\"delay_every\":"<<f.delay_every<<",\"delay_ms\":"<<f.delay_ms<<"}},\"runs\":[";
     for(std::size_t i=0;i<runs.size();++i) {
-        if(i) out<<',';const auto& r=runs[i];const auto& p=r.terminal.stats;
+        if(i) out<<',';
+        const auto& r=runs[i];const auto& p=r.terminal.stats;
         out<<"{\"recovery\":"<<r.recovery<<",\"injected_faults_active\":"<<r.injected<<",\"passed\":"<<r.passed()
            <<",\"observed_frames\":"<<r.observed<<",\"skipped_application_ids\":"<<r.skipped_ids<<",\"near_identical_pairs\":"<<r.equal_pairs
            <<",\"missing_observation\":"<<r.missing<<",\"delayed_observation\":"<<r.delayed<<",\"frozen_suspected\":"<<r.frozen_suspected
@@ -71,7 +74,8 @@ void write_diagnostic_report(const DiagnosticConfig& c,std::vector<DiagnosticRun
            <<",\"queue_high_water\":"<<p.queue_high_water<<'}';else out<<"null";
         out<<",\"events\":[";
         for(std::size_t j=0;j<r.events.size();++j) {
-            if(j)out<<',';const auto& e=r.events[j];out<<"{\"kind\":";json_string(out,e.kind);out<<",\"detail\":";json_string(out,e.detail);
+            if(j)out<<',';
+            const auto& e=r.events[j];out<<"{\"kind\":";json_string(out,e.kind);out<<",\"detail\":";json_string(out,e.detail);
             out<<",\"elapsed_ms\":"<<e.elapsed_ms<<",\"last_observed_frame_id\":"<<e.frame_id<<",\"captured_ns\":"<<e.captured_ns<<'}';
         }
         out<<"],\"first\":"<<r.first_json<<",\"last\":"<<r.last_json<<",\"finding\":"<<r.finding_json<<'}';

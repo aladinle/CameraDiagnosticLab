@@ -185,4 +185,43 @@ Verification: tests check escaped hostile labels, PNG retention, all ZIP hashes,
 
 Exercise: add one observation and one hypothesis to a run, export the package and find the two levels in JSON/HTML. Questions: What extra evidence would turn that hypothesis into a justified cause? Which files let another engineer reproduce the settings? Why should report hashes not be presented as proof of physical camera behavior?
 
-Tuning and Reporting completion awaits user review. Linux and Embedded Backend (Milestone 7) remains unapproved.
+Tuning and Reporting was accepted/published; Linux and Embedded Backend was authorized on 2026-12-10.
+
+
+## Session 22 (~2 hours): selecting an actual Linux camera API
+
+Feature: inspect the available platform before choosing a backend. This machine has Ubuntu 24.04.4 WSL2, GCC/CMake/Linux UAPI headers and no /dev/video nodes. CAP_V4L2 is selected explicitly for video-node-centric single-planar streaming devices. The opened node's device_caps overrides aggregate physical capabilities. Metadata/output/multi-planar-only/MC-centric devices are not represented as supported; CSI pipelines can need topology/libcamera/sub-device work.
+
+Verification: native Linux headless build and CTest run against installed OpenCV 4.6 components; simulated capability tests exercise DEVICE_CAPS override and unsupported node types. Actual /dev/null QUERYCAP and missing-node failures produce explicit errors without needing camera hardware. No Windows camera privacy, forwarding, kernel module or device-permission changes were made.
+
+Exercise: run v4l2_probe --device /dev/null and identify why a character device is not necessarily a video capture node. Questions: Why is a /dev/video name alone insufficient? Why can aggregate capabilities differ from device_caps? Why does USB video capture not count as sensor-driver development?
+
+## Session 23 (~2 hours): units, mode and ioctl evidence
+
+Feature: the C utility and C++ adapter share typed Linux UAPI helpers. QUERYCTRL/G_CTRL discover range/flags/readback, QUERYMENU checks legal menu entries, and S_CTRL writes only validated values. Exposure absolute is linear 100-microsecond units, so the existing log2 feedback experiment is disabled for it. Gain/focus remain driver-defined, not dB/distance calibration.
+
+Mode/value writes are sequential. A successful mode switch followed by value rejection leaves a partial state that must be reported. Acceptance and actual readback may differ. Absence of a standard auto controller permits direct active-value writes but leaves reported mode unknown; it is not a manual-mode observation. Driver calls can block even with nonblocking-open flags; retrying EINTR has a finite attempt count rather than providing a cancellation guarantee.
+
+Verification: explicitly simulated ioctl callbacks test flags, menu holes, int32 range arithmetic, near-integer rounding, mode-first writes, readback mismatch and partial failure. The mode-write errno is saved before readback can overwrite it. Production ownership/identity checks remain outside the pure test seam.
+
+Exercise: convert exposure_absolute=100 to milliseconds, then explain why it cannot be passed to the old log2 AE loop unchanged. Questions: What is the difference between a setter returning success and a lens moving? Why can readback overwrite errno from the write you wanted to report? Why must missing mode evidence stay unknown even when direct value writes are allowed?
+
+## Session 24 (~2 hours): cross-platform diagnostic evidence
+
+Feature: selected backend and optional device path travel with diagnostic/source metadata. The Python supervisor can run the C probe's read-only form before capture and retain both outputs. Probe status and native outcome are separate, with one shared process budget. SQLite import finds contained reports/probe artifacts rather than following old absolute paths from another OS.
+
+Verification: the actual WSL /dev/video0 ENOENT session was imported into Windows SQLite and exported with all six selected artifacts, including probe JSON/stderr. This is evidence the node was unavailable, not proof Windows lacks a camera or that a sensor/USB driver failed. Unknown identities stay ineligible for controlled baselines. Synthetic open failures remain comparable to the known nominal model.
+
+Exercise: open the no-device session's v4l2-probe.json, supervisor.json and native report; match the selected path/backend/error without inventing a root cause. Questions: Why does missing /dev/video0 not prove a Windows webcam is missing? What distinguishes node-scoped identity from a permanent device serial? How can a native diagnostic result and preflight result differ without either proving physical response?
+
+## Session 25 (~2 hours): deployment and honest verification
+
+Feature: native C/C++ targets build on Linux with the same capture/processing ownership and immutable frames. Four distro OpenCV component libraries avoid the full GUI meta-package. The verified Linux deployment is headless; a Linux GUI needs the project's modern ImGui/GLFW/OpenGL dependencies and was not built/run here. ARM/CSI hardware needs separate evidence.
+
+Builds on the Windows-mounted filesystem emitted clock-skew warnings. A user-cache directory on Linux's native filesystem built cleanly; an observed /tmp build did not persist between WSL invocations. No system clock was changed or filesystem root cause asserted. Windows keeps its pinned vcpkg dependencies; Ubuntu codec/transitive runtime packages differ and are documented.
+
+Verification: Linux and Windows suites plus a Windows GUI smoke pass. A six-cycle synthetic Linux soak checks bounded queues/lifecycle/accounting; Linux memory/fd resource sampling is explicitly unavailable. Only the Windows resource test samples private bytes/handles. Neither establishes indefinite physical stability.
+
+Exercise: compare Linux and Windows pipeline_soak logs and identify which resource statements have measurements. Questions: Why are unsupported zero counters not evidence of no memory growth? What additional evidence is needed before claiming ARM-board deployment works? What hardware/driver documentation and approved plan are needed before Milestone 8 sensor changes?
+
+Linux and Embedded Backend delivery awaits user review. Sensor Driver Learning Extension (Milestone 8) is not approved and needs suitable hardware plus a separate plan before driver behavior changes.

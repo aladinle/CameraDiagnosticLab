@@ -1,6 +1,6 @@
 # Camera Diagnostics and Image Tuning Workbench
 
-A C++17 desktop camera learning lab. Milestones 1–4 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata, ROI image metrics, before/after comparison, controlled temporal variation measurements, discovered camera controls, and labeled basic 3A experiments. Milestone 5 adds a headless diagnostics executable and Python standard-library supervisor. Milestone 6 adds a SQLite history/baseline/reporting companion using Python's bundled sqlite3. No Qt, new hardware, pip packages or separate SQLite installation required.
+A C++17 desktop camera learning lab. Milestones 1–4 provide deterministic 640x480 synthetic video, optional webcam preview, start/stop, a bounded three-frame processing queue, application drop/timing indicators, measured capture FPS, and PNG stills with source metadata, ROI image metrics, before/after comparison, controlled temporal variation measurements, discovered camera controls, and labeled basic 3A experiments. Milestone 5 adds a headless diagnostics executable and Python standard-library supervisor. Milestone 6 adds a SQLite history/baseline/reporting companion using Python's bundled sqlite3. Milestone 7 adds explicit Linux V4L2 capture/control support and a small C probe, verified headlessly in Ubuntu WSL2. No Qt, new hardware, pip packages or separate SQLite installation required.
 
 ## Windows prerequisites
 
@@ -34,7 +34,7 @@ Headless-only build: append `-DWORKBENCH_BUILD_GUI=OFF` to configure in a separa
 
 ## Using the viewer and Image Quality Analyzer
 
-Select Synthetic and a scene, then Start capture. Moving color bars reset deterministically on restart. Static gray + simulated noise produces independent seeded Gaussian samples around code value 128, with sigma 0..32 DN and seed 12345. No changing text overlay is placed inside this measurement scene. Stop retains the last image, labeled as such. Source selection is disabled until capture stops. Webcam uses a numeric device index and Windows DirectShow. Its controls require successful native discovery; physical stream response is unverified. Camera resolution is backend-selected and shown from actual frames.
+Select Synthetic and a scene, then Start capture. Moving color bars reset deterministically on restart. Static gray + simulated noise produces independent seeded Gaussian samples around code value 128, with sigma 0..32 DN and seed 12345. No changing text overlay is placed inside this measurement scene. Stop retains the last image, labeled as such. Source selection is disabled until capture stops. Windows webcam uses a numeric device index and DirectShow; Linux uses explicit CAP_V4L2 with /dev/videoN or a supplied /dev path (headless build verified). Its controls require successful native discovery; physical stream response is unverified. Camera resolution is backend-selected and shown from actual frames.
 
 Enter a UTF-8 output directory (relative paths use the process working directory), then Export PNG + metrics JSON. The save runs asynchronously; one save may be pending. Each capture gets a unique subdirectory containing `frame.png`, `metadata.json`, `analysis.json`, and `reference.png` when a reference exists. PNG uses original-resolution BGR pixels, independent of preview scaling. Metadata identifies synthetic/webcam, no injected faults, frame ID, dimensions, run ID, monotonic read/enqueue/processing times, timestamp meaning, and save wall-clock time. Monotonic values are meaningful within a running system and are not calendar timestamps. Output directory is editable per run; no settings database yet.
 
@@ -79,7 +79,7 @@ Capture, RGB preparation, image analysis, and graphics use separate threads. The
 
 Timing shows queue residence, RGB preparation plus optional control feedback, read-to-processed, and read-to-CPU-display-submission latency. The last includes copy/queue/processing/UI work but excludes swap, compositor, scanout, and exposure. Values are latest samples; see docs/architecture.md for exact definitions and accounting. On a returned capture error, check/reconnect the source and press Start capture to reopen it. DevicePath is recorded for control identity checks; persistent-ID capture selection and automatic reconnect are not implemented.
 
-CTest runs seven cases: core checks; deterministic pipeline overflow/stop/recovery/failure checks; a five-second warmed synthetic resource soak; exact image metrics, ROI, temporal controls, worker recovery, comparison and export tests; and control validation, software WB, AE, focus restoration, command/history bounds and worker-affinity tests; plus end-to-end diagnostic fault/recovery/evidence/Unicode/watchdog tests and transactional SQLite/baseline/HTML/ZIP/provenance tests. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
+Windows CTest runs seven cases (Linux adds two V4L2/backend cases): core checks; deterministic pipeline overflow/stop/recovery/failure checks; a five-second warmed synthetic resource soak; exact image metrics, ROI, temporal controls, worker recovery, comparison and export tests; and control validation, software WB, AE, focus restoration, command/history bounds and worker-affinity tests; plus end-to-end diagnostic fault/recovery/evidence/Unicode/watchdog tests and transactional SQLite/baseline/HTML/ZIP/provenance tests. No camera or graphics context is needed by those tests. The soak samples Windows private bytes and process handles, asserts queue bounds and frame accounting, and cycles source/worker lifetimes. A bounded sample is not proof of indefinite hardware stability.
 
 For a longer local test (test executable only; allowed duration 1–600 seconds):
 ```powershell
@@ -116,7 +116,7 @@ Results are under `captures/diagnostics/session-*/`: `supervisor.json`, `stdout.
 
 Missing/delayed checks describe processed-frame observations/read-completion gaps, not measured sensor/transport losses. Frozen checks count near-identical BGR frames; they only raise a suspicion when `expect_motion` is explicitly true. A static scene can be correctly identical. All faults are synthetic-only, scheduled by zero-based read attempt, and labeled in reports. Fault injection is confined to the headless diagnostic path; the desktop app has no fault toggle.
 
-See [diagnostics guide](docs/diagnostics.md) for all options, Python import usage, thresholds, limitations and failure evidence. Tuning and Reporting is implemented as the companion workflow below; Linux and Embedded Backend (Milestone 7) awaits approval.
+See [diagnostics guide](docs/diagnostics.md) for all options, Python import usage, thresholds, limitations and failure evidence. Tuning and Reporting is implemented as the companion workflow below; Linux backend deployment is described below; Milestone 8 awaits approval and suitable hardware.
 
 ## Tuning history, baselines and reporting
 
@@ -137,4 +137,23 @@ python scripts/tuning_reports.py export --comparison COMPARISON_ID
 
 Default database: captures/history.sqlite3. Evidence bytes are archived transactionally with hashes; moving the original bundle does not break stored history. Compare checks source/device/context/geometry/ROI/protocol and records parameter changes. Unknown/mixed webcam identities and incomplete evidence cannot be baselines. Temporal noise uses its original measurement-start controls. Regression policies are explicit, with no universal image-quality verdict. Compare exits 1 for regression, 3 for blocked evaluation; missing policy gives measurements only. Notes distinguish observations, hypotheses and user-recorded confirmations.
 
-See [Tuning and Reporting guide](docs/tuning-and-reporting.md) for the complete PowerShell workflow, SQLite schema/limits, diagnostic imports, policy definitions and investigation annotations. HTML is offline with embedded images; visual rendering was not verified because the tool browser blocked file URLs. Structure, escaping, embedded PNGs and ZIP CRC/hashes were checked. Milestone 6 awaits user review; Milestone 7 has not started.
+See [Tuning and Reporting guide](docs/tuning-and-reporting.md) for the complete PowerShell workflow, SQLite schema/limits, diagnostic imports, policy definitions and investigation annotations. HTML is offline with embedded images; visual rendering was not verified because the tool browser blocked file URLs. Structure, escaping, embedded PNGs and ZIP CRC/hashes were checked. Milestone 6 is accepted/published; Milestone 7 is implemented and awaits user review.
+
+## Linux / embedded headless backend
+
+Verified in the existing Ubuntu 24.04.4 WSL2 environment with GCC 13.3, OpenCV 4.6 component packages and no /dev/video* node. Linux tests use synthetic data and labeled simulated ioctl responses plus actual missing/non-video-node errors. Physical capture/control/lens behavior, Linux GUI rendering and ARM board operation remain unverified.
+
+From Linux at the repository root:
+```bash
+sudo apt-get install --no-install-recommends gcc g++ make cmake python3 libopencv-core-dev libopencv-imgproc-dev libopencv-imgcodecs-dev libopencv-videoio-dev
+build="$HOME/.cache/camera-workbench-build"
+cmake -S . -B "$build" -DWORKBENCH_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build "$build" --parallel 4
+ctest --test-dir "$build" --output-on-failure
+python3 scripts/run_diagnostics.py --exe "$build/camera_diagnostics" --config configs/diagnostics-healthy.json --timeout 15
+"$build/v4l2_probe" --device /dev/video0
+```
+
+Probe is read-only unless explicitly given --set NAME INTEGER. Optional --v4l2-probe on the Python supervisor retains C probe output with the native diagnostic session; supervised history import archives those artifacts. configs/diagnostics-linux-webcam.json selects /dev/video0 and intentionally reports unavailable-device errors until an actual supported video node exists. The app does not configure WSL USB forwarding, permissions or kernel drivers.
+
+Only video-node-centric single-planar VIDEO_CAPTURE + STREAMING is supported; metadata, multi-planar-only and MC-centric nodes need another pipeline. Linux exposure is linear 100-microsecond units, so the existing log2 AE experiment is disabled for that control. Requested/setter/readback/physical evidence remain separate. See [Linux deployment and control guide](docs/linux-backend.md) for exact WSL PowerShell commands, C utility units/flags, hardware requirements and troubleshooting. Linux soak checks lifecycle/accounting; it does not sample Linux memory/fd stability. Milestone 8 requires review approval, suitable hardware and a separate sensor-driver plan.

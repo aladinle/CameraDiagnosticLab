@@ -1,5 +1,6 @@
 #include "workbench/snapshot.hpp"
 #include "workbench/control_report.hpp"
+#include "workbench/json.hpp"
 #include <opencv2/imgcodecs.hpp>
 #include <atomic>
 #include <fstream>
@@ -42,7 +43,10 @@ std::filesystem::path save_snapshot(const Frame& frame, const std::filesystem::p
                  << (frame.source.kind == SourceKind::Synthetic ? "synthetic" : "webcam")
                  << "\",\n  \"synthetic\": " << (frame.source.kind == SourceKind::Synthetic ? "true" : "false")
                  << ",\n  \"injected_faults\": [],\n  \"camera_index\": " << frame.source.camera_index
-                 << ",\n  \"synthetic_settings\": ";
+                 << ",\n  \"device_path\": ";
+        if(frame.source.kind==SourceKind::Webcam && !frame.source.device_path.empty())json_string(metadata,frame.source.device_path);else metadata<<"null";
+        metadata << ",\n  \"selected_capture_backend\": ";json_string(metadata,selected_capture_backend(frame.source.kind));
+        metadata << ",\n  \"synthetic_settings\": ";
         if (frame.source.kind==SourceKind::Synthetic) {
             metadata << "{\"scene\":\"" << synthetic_scene_name(frame.source.scene)
                 << "\",\"configured_sigma_dn\":";

@@ -36,7 +36,7 @@ python scripts/tuning_reports.py --db captures/history.sqlite3 compare diagnosti
 
 ## SQLite data and ownership
 
-Python 3.8+ and SQLite 3.24+ are required. The verified external Python 3.11.4 provides SQLite 3.42.0. No SQLite server, pip package, native SQLite/vcpkg addition or bundled Python distribution is needed. Native capture remains version 0.5; this reporting companion identifies itself as 0.6.
+Python 3.8+ and SQLite 3.24+ are required. The verified external Python 3.11.4 provides SQLite 3.42.0. No SQLite server, pip package, native SQLite/vcpkg addition or bundled Python distribution is needed. Native capture was version 0.5 at Milestone 6 delivery; Milestone 7 identifies native diagnostics as 0.7.0. The reporting companion remains 0.6 and schema version 1.
 
 The version-1 database uses sources (including device identity), runs, metrics, artifacts, findings, baselines and comparisons tables. Source settings, frame controls, measurement-start controls, original report JSON, labels/context, import time, configured policies and findings are retained. Parameter changes use effective/requested tuning values, not frame IDs, timestamps or control history timing. Full provenance remains separately available.
 
@@ -82,3 +82,5 @@ Per-run work is bounded; total history size grows deliberately. Large exports an
 The CTest `tuning_reporting` case runs deterministic storage/rollback, dedup/reopen, policy/gate, temporal/device-provenance, escaping/ZIP/hash/cleanup, CLI and actual native diagnostic/watchdog integration checks. Actual desktop-generated bundles were also imported/exported. Visual browser verification of HTML was blocked by the tool's file-URL policy; structure, embedded PNGs, escaping and ZIP CRC/hashes were checked programmatically. Open `report.html` locally for visual review.
 
 Official references: [Python sqlite3 transactions/connection context](https://docs.python.org/3.11/library/sqlite3.html#how-to-use-the-connection-context-manager), [HTML escaping](https://docs.python.org/3.11/library/html.html#html.escape), [ZIP writing](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipFile.writestr). The connection context commits/rolls back; the code separately closes the connection.
+
+Milestone 7 adds optional C probe evidence to supervised imports. The importer finds fixed-name v4l2-probe.json/stderr inside the supplied session root; it does not follow arbitrary external paths from the manifest. Explicit Linux device paths override unused requested indices in identity/protocol. Optional backend/null-path metadata is normalized during protocol comparison so older baselines are not rejected solely by informational fields. Physical node identity remains scoped/unverified; unknown/mixed sources still cannot be controlled baselines.

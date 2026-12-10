@@ -46,6 +46,8 @@ void validate_diagnostic_config(const DiagnosticConfig& c) {
         throw std::invalid_argument("Invalid startup/gap timeout, frozen frame count or finite epsilon.");
     if(c.source.camera_index<0 || !std::isfinite(c.source.noise_sigma) || c.source.noise_sigma<0 || c.source.noise_sigma>32)
         throw std::invalid_argument("Invalid camera index or synthetic noise sigma.");
+    if(c.source.device_path.size()>4096 || c.source.device_path.find('\0')!=std::string::npos)
+        throw std::invalid_argument("Invalid device path.");
     const auto& f=c.faults;
     if(f.error_at< -1 || f.empty_at< -1 || f.freeze_at< -1 || f.error_at>1000000 || f.empty_at>1000000 || f.freeze_at>1000000 ||
        f.delay_ms<0 || f.delay_ms>5000 || f.delay_every<0 || f.delay_every>1000000 || ((f.delay_ms>0)!=(f.delay_every>0)))

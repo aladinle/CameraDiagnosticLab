@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -14,7 +15,7 @@ INTEGER_OPTIONS = {
 }
 NUMBER_OPTIONS = {"noise_sigma", "frozen_epsilon"}
 BOOLEAN_OPTIONS = {"expect_motion", "recover", "open_error"}
-TEXT_OPTIONS = {"source", "scene"}
+TEXT_OPTIONS = {"source", "scene", "device_path"}
 
 
 def arguments(config):
@@ -43,11 +44,13 @@ def arguments(config):
     return result
 
 
-def run_diagnostics(executable, config, output="captures/diagnostics", timeout=30):
+def run_diagnostics(executable, config, output="captures/diagnostics", timeout=30, probe_executable=None):
     """Return a supervisor result. A timeout kills/reaps this native child, not a driver reset."""
     if not math.isfinite(timeout) or not 0.05 <= timeout <= 900:
         raise ValueError("Process timeout must be finite, 0.05..900 seconds")
     native_arguments = arguments(config)
+    if probe_executable and (not sys.platform.startswith("linux") or config.get("source") != "webcam"):
+        raise ValueError("V4L2 probe evidence requires a Linux webcam configuration")
     executable = str(Path(executable).resolve())
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -67,9 +70,25 @@ def run_diagnostics(executable, config, output="captures/diagnostics", timeout=3
         manifest.write_text(json.dumps(result, indent=2, allow_nan=False), encoding="utf-8")
 
     save()  # Reproducible command/config survive a native hang or crash.
+    if probe_executable:
+        probe_command = [str(Path(probe_executable).resolve()), "--device", config.get("device_path") or f"/dev/video{config.get('camera_index', 0)}"]
+        probe = {"command": probe_command, "stdout": "v4l2-probe.json", "stderr": "v4l2-probe.stderr.log"}
+        with (directory / probe["stdout"]).open("wb") as out, (directory / probe["stderr"]).open("wb") as err:
+            try:
+                observed = subprocess.run(probe_command, stdout=out, stderr=err, timeout=min(5, timeout), check=False)
+                probe.update(status="completed", exit_code=observed.returncode)
+            except subprocess.TimeoutExpired:
+                probe.update(status="timeout", exit_code=3)
+            except OSError as error:
+                probe.update(status="launch_error", exit_code=2, error=str(error))
+        result["device_probe"] = probe
+        save()  # Probe is read-only evidence; native outcome remains separately reported.
     with (directory / "stdout.log").open("wb") as stdout, (directory / "stderr.log").open("wb") as stderr:
         try:
-            completed = subprocess.run(command, stdout=stdout, stderr=stderr, timeout=timeout, check=False)
+            remaining = timeout - (time.monotonic() - started)
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, timeout)
+            completed = subprocess.run(command, stdout=stdout, stderr=stderr, timeout=remaining, check=False)
             result.update(status="completed", exit_code=completed.returncode)
         except subprocess.TimeoutExpired:
             # subprocess.run kills and waits for its child before raising TimeoutExpired.
@@ -88,14 +107,15 @@ def run_diagnostics(executable, config, output="captures/diagnostics", timeout=3
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exe", default="build/Release/camera_diagnostics.exe")
+    parser.add_argument("--exe", default="build/Release/camera_diagnostics.exe" if sys.platform == "win32" else "build-linux/camera_diagnostics")
+    parser.add_argument("--v4l2-probe", type=Path, help="Optional Linux read-only C device probe; capture JSON/stderr in this session")
     parser.add_argument("--config", type=Path, help="JSON object of native diagnostic options")
     parser.add_argument("--output", default="captures/diagnostics")
     parser.add_argument("--timeout", type=float, default=30)
     args = parser.parse_args()
     try:
         config = json.loads(args.config.read_text(encoding="utf-8-sig")) if args.config else {}
-        result = run_diagnostics(args.exe, config, args.output, args.timeout)
+        result = run_diagnostics(args.exe, config, args.output, args.timeout, args.v4l2_probe)
     except (ValueError, OSError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2, allow_nan=False))

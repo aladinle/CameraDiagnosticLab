@@ -49,3 +49,7 @@ Optional gray-world WB produces a separate full-frame image, channel gains and c
 ## Historical comparison policy (Milestone 6)
 
 The reporting companion retains these native measurement definitions unchanged. raw.*, software_wb.* and temporal.rms_dn are separate stages. It gates source/context/ROI/definitions/protocol and temporal measurement-start/run provenance before comparison. lower/higher/target policies measure degradation relative to the selected baseline with an absolute tolerance; a pass is not an absolute target-quality guarantee. Laplacian variance has no automatic higher-is-better default. Original reports/settings and requested versus backend-readback changes are retained. See tuning-and-reporting.md for exact formulas and eligibility rules.
+
+## Linux evidence addition (Milestone 7)
+
+Measurement formulas remain unchanged. Linux exposure controls use linear 100-microsecond units; existing log2 AE capability is false for them. Source/control/diagnostic metadata retain selected CAP_V4L2 and explicit path, while frame IDs and monotonic timestamps remain application observations. Linux synthetic soak does not sample memory/fd resources, and no physical camera performance/loss claim follows. Optional probe outcomes are separate from native diagnostics; see linux-backend.md.

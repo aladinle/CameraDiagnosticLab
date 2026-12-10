@@ -30,7 +30,9 @@ void identity_json(std::ostream& out, const Frame& frame) {
     const bool synthetic=frame.source.kind==SourceKind::Synthetic;
     out << "{\"run_id\":" << frame.run_id << ",\"frame_id\":" << frame.id
         << ",\"source\":\"" << (synthetic ? "synthetic" : "webcam")
-        << "\",\"camera_index\":" << frame.source.camera_index << ",\"synthetic_settings\":";
+        << "\",\"camera_index\":" << frame.source.camera_index << ",\"device_path\":";
+    if(!synthetic && !frame.source.device_path.empty())json_string(out,frame.source.device_path);else out<<"null";
+    out<<",\"selected_capture_backend\":";json_string(out,selected_capture_backend(frame.source.kind));out<<",\"synthetic_settings\":";
     if (synthetic) {
         out << "{\"scene\":\"" << synthetic_scene_name(frame.source.scene)
             << "\",\"configured_sigma_dn\":";

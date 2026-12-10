@@ -208,9 +208,15 @@ void soak(int seconds) {
     }
     const auto final = resources();
     std::cout << "SOAK opencv_threads=" << cv::getNumThreads() << " seconds=" << seconds << " runs=" << runs << " captured=" << captured
-        << " max_queue=" << max_depth << " private_bytes(base/peak/final)=" << baseline.private_bytes << '/' << peak.private_bytes << '/' << final.private_bytes
+        << " max_queue=" << max_depth;
+#ifdef _WIN32
+    std::cout << " private_bytes(base/peak/final)=" << baseline.private_bytes << '/' << peak.private_bytes << '/' << final.private_bytes
         << " handles(base/peak/final)=" << baseline.handles << '/' << peak.handles << '/' << final.handles
         << " max_joined_handles=" << peak_joined_handles << '\n';
+#else
+    (void)final;
+    std::cout << " resource_sampling=unavailable (lifecycle/accounting only; no memory/fd stability claim)\n";
+#endif
     require(captured > 0, "Soak produced no frames");
 #ifdef _WIN32
     require(peak.private_bytes <= baseline.private_bytes + 32 * 1024 * 1024, "Private memory growth exceeded 32 MiB warmed allowance");

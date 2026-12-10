@@ -19,7 +19,7 @@ The adapter binds an **auxiliary DirectShow control filter**, queries IAMCameraC
 | White-balance temperature | IAMVideoProcAmp WhiteBalance | Nominal Kelvin; driver-defined range and actual color response |
 | Focus | IAMCameraControl Focus | SDK nominal distance in mm, but verify actual driver/lens units; no universal position-to-distance calibration |
 
-Only documented standard properties and discovered ranges are used; no sensor registers or vendor values are invented. Auto mode is offered only when reported by capability flags. Get mode flags that are ambiguous remain unknown; automatic experiments require known mode/readback and manual support. Linux native controls are deferred; the non-Windows stub explains unavailability.
+Only documented standard properties and discovered ranges are used; no sensor registers or vendor values are invented. Auto mode is offered only when reported by capability flags. Get mode flags that are ambiguous remain unknown; automatic experiments require known mode/readback and manual support. Milestone 7 adds Linux V4L2 standard controls using a capture-worker-owned auxiliary descriptor; see linux-backend.md for capability gates, linear exposure units, mode/flag checks and unverified hardware limits.
 
 DirectShow is a legacy API. This milestone retains the existing DSHOW capture to keep scope bounded; it does not claim Media Foundation integration, sensor integration or driver development.
 
@@ -69,3 +69,7 @@ A report distinguishes frame_controls (evidence attached before the read), refer
 - [OpenCV VideoCapture property limitations](https://legacy-docs.opencv.org/4.x/d8/dfe/classcv_1_1VideoCapture.html)
 
 The pinned local OpenCV 4.12 cap_dshow.cpp was inspected to confirm enumeration and property behavior. Hardware behavior was not tested; compile/synthetic verification is recorded in progress and investigation notes.
+
+## Linux backend addition
+
+V4L2 exposure uses 100-microsecond linear units and does not advertise log2 exposure, so the existing log2 AE button is disabled for this hardware control. Gain/focus units remain driver-defined; WB temperature is nominal Kelvin. Standard auto controls/menu items and flags determine availability. Mode may be changed before a manual value write; a later failure preserves observed actual state and is not an atomic rollback. The C probe can query read-only or explicitly write one named property. No physical Linux camera/control/lens behavior was verified; detailed mapping, node/identity scope and CLI recipes are in linux-backend.md.

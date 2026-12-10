@@ -19,7 +19,7 @@ int diagnostic_main(int argc,char** argv) {
         for(int i=1;i<argc;++i) {
             const std::string key=argv[i];
             if(key=="--help") {
-                std::cout<<"camera_diagnostics [--source synthetic|webcam] [--camera-index N] [--scene moving|static|focus]\n"
+                std::cout<<"camera_diagnostics [--source synthetic|webcam] [--camera-index N] [--device-path /dev/videoN] [--scene moving|static|focus]\n"
                     "  --output DIR --duration-ms N --cycles N --startup-ms N --gap-ms N\n"
                     "  --expect-motion --frozen-frames N --frozen-epsilon DN --recover\n"
                     "  --noise-sigma DN --seed N --open-error --error-at N --empty-at N --freeze-at N\n"
@@ -33,6 +33,7 @@ int diagnostic_main(int argc,char** argv) {
             if(i+1==argc) throw std::invalid_argument("Missing value for "+key);
             const std::string value=argv[++i];
             if(key=="--output") output=std::filesystem::u8path(value);
+            else if(key=="--device-path") c.source.device_path=value;
             else if(key=="--source") {
                 if(value!="synthetic" && value!="webcam") throw std::invalid_argument("Unknown source");
                 c.source.kind=value=="synthetic" ? SourceKind::Synthetic : SourceKind::Webcam;

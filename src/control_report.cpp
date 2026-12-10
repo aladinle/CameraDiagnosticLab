@@ -15,7 +15,8 @@ void write_controls_json(std::ostream& out,const std::shared_ptr<const ControlSt
     out<<",\"initialized\":"<<(s.initialized?"true":"false")<<",\"physical_behavior_verified\":"<<(s.physical_behavior_verified?"true":"false")
        <<",\"revision\":"<<s.revision<<",\"error\":";json_string(out,s.error);out<<",\"controls\":[";
     for(std::size_t i=0;i<s.values.size();++i) {
-        if(i)out<<',';const auto& c=s.values[i];
+        if(i)out<<',';
+        const auto& c=s.values[i];
         out<<"{\"name\":";json_string(out,control_name(c.id));out<<",\"supported\":"<<(c.supported?"true":"false")
            <<",\"manual_supported\":"<<(c.manual_supported?"true":"false")<<",\"auto_supported\":"<<(c.auto_supported?"true":"false")
            <<",\"simulated\":"<<(c.simulated?"true":"false")<<",\"units\":";json_string(out,c.units);
@@ -39,7 +40,8 @@ void write_controls_json(std::ostream& out,const std::shared_ptr<const ControlSt
     for(std::size_t i=0;i<e.focus_samples.size();++i){if(i)out<<',';const auto& f=e.focus_samples[i];out<<"{\"requested\":";json_number(out,f.requested);out<<",\"reported\":";json_number(out,f.reported);out<<",\"score\":";json_number(out,f.score);out<<",\"elapsed_ms\":";json_number(out,f.elapsed_ms);out<<",\"frame_id\":"<<f.frame_id<<'}';}
     out<<"]},\"dropped_history\":"<<s.dropped_history<<",\"history\":[";
     for(std::size_t i=0;i<s.history.size();++i) {
-        if(i)out<<',';const auto& h=s.history[i];out<<"{\"elapsed_ms\":";json_number(out,h.elapsed_ms);out<<",\"next_capture_frame_id\":"<<h.frame_id<<",\"control\":";
+        if(i)out<<',';
+        const auto& h=s.history[i];out<<"{\"elapsed_ms\":";json_number(out,h.elapsed_ms);out<<",\"next_capture_frame_id\":"<<h.frame_id<<",\"control\":";
         json_string(out,control_name(h.request.id));out<<",\"requested\":";json_number(out,h.request.value);out<<",\"requested_auto\":"<<(h.request.automatic?"true":"false")<<",\"reply\":";reply_json(out,h.reply);
         out<<",\"feedback\":";if(h.feedback){out<<"{\"brightness_dn\":";json_number(out,h.feedback->brightness);out<<",\"sharpness_dn2\":";json_number(out,h.feedback->sharpness);out<<'}';}else out<<"null";out<<'}';
     }

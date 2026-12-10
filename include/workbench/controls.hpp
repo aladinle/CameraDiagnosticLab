@@ -81,4 +81,6 @@ public:
 };
 std::string dshow_device_identity(int index);
 std::unique_ptr<NativeControls> make_dshow_controls(int index, const std::string& expected_identity);
+std::string v4l2_device_identity(const std::string& path);
+std::unique_ptr<NativeControls> make_v4l2_controls(const std::string& path, const std::string& expected_identity);
 }

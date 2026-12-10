@@ -8,6 +8,16 @@
 #include <utility>
 
 namespace workbench {
+const char* selected_capture_backend(SourceKind kind) {
+    if(kind==SourceKind::Synthetic)return "synthetic_model";
+#ifdef _WIN32
+    return "opencv_dshow";
+#elif defined(__linux__)
+    return "opencv_v4l2";
+#else
+    return "unavailable";
+#endif
+}
 const char* synthetic_scene_name(SyntheticScene scene) {
     switch(scene) {case SyntheticScene::MovingBars:return "moving_bars";case SyntheticScene::StaticNoise:return "static_gray_noise";case SyntheticScene::FocusChart:return "static_focus_chart";}
     return "unknown";
@@ -84,24 +94,29 @@ public:
 
 };
 class WebcamSource final : public CaptureSource {
-    int index_;
+    SourceConfig config_;
     cv::VideoCapture camera_; // Created, accessed, and released on capture worker.
     std::unique_ptr<NativeControls> controls_;
 public:
-    explicit WebcamSource(int index) : index_(index) {}
+    explicit WebcamSource(SourceConfig config) : config_(std::move(config)) {}
     ~WebcamSource() override {camera_.release();controls_.reset();}
     void open() override {
-        if (index_ < 0) throw std::runtime_error("Camera index must be zero or greater.");
+        if (config_.camera_index < 0) throw std::runtime_error("Camera index must be zero or greater.");
 #ifdef _WIN32
-        const int backend = cv::CAP_DSHOW;
-#else
-        const int backend = cv::CAP_ANY;
-#endif
-        const auto identity=dshow_device_identity(index_);
-        if (!camera_.open(index_, backend))
-            throw std::runtime_error("Cannot open webcam " + std::to_string(index_) +
+        if(!config_.device_path.empty())throw std::runtime_error("Explicit /dev device paths require the Linux V4L2 backend.");
+        const auto identity=dshow_device_identity(config_.camera_index);
+        if (!camera_.open(config_.camera_index, cv::CAP_DSHOW))
+            throw std::runtime_error("Cannot open webcam " + std::to_string(config_.camera_index) +
                 ". Check index, Windows camera privacy permissions, connection, and other camera apps.");
-        controls_=make_dshow_controls(index_,identity);
+        controls_=make_dshow_controls(config_.camera_index,identity);
+#elif defined(__linux__)
+        const auto path=config_.device_path.empty() ? "/dev/video"+std::to_string(config_.camera_index) : config_.device_path;
+        const auto identity=v4l2_device_identity(path);
+        if(!camera_.open(path,cv::CAP_V4L2))throw std::runtime_error("Cannot open V4L2 capture "+path+". Check video-node capabilities, permissions and competing streams.");
+        controls_=make_v4l2_controls(path,identity);
+#else
+        throw std::runtime_error("Webcam capture is implemented for Windows DirectShow and Linux V4L2 only.");
+#endif
     }
     cv::Mat read() override {
         cv::Mat image;
@@ -113,12 +128,18 @@ public:
     }
     ControlList controls() override {return controls_ ? controls_->read() : unavailable_controls("Native controls unavailable on this platform.");}
     ControlReply set_control(ControlRequest request) override {return controls_ ? controls_->set(request) : ControlReply{false,{}, {},"Native controls unavailable."};}
-    std::string control_backend() const override {return "DirectShow auxiliary control filter + OpenCV DSHOW capture; stream effect unverified";}
+    std::string control_backend() const override {
+#ifdef __linux__
+        return "V4L2 auxiliary control fd + OpenCV CAP_V4L2 capture; physical response unverified";
+#else
+        return "DirectShow auxiliary control filter + OpenCV DSHOW capture; stream effect unverified";
+#endif
+    }
     std::string control_identity() const override {return controls_ ? controls_->identity() : "Unknown";}
 };
 }
 std::unique_ptr<CaptureSource> make_source(SourceConfig config) {
     if (config.kind == SourceKind::Synthetic) return std::make_unique<SyntheticSource>(config);
-    return std::make_unique<WebcamSource>(config.camera_index);
+    return std::make_unique<WebcamSource>(std::move(config));
 }
 }

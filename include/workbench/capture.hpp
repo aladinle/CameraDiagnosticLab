@@ -15,11 +15,13 @@
 namespace workbench {
 using Clock = std::chrono::steady_clock;
 enum class SourceKind { Synthetic, Webcam };
+const char* selected_capture_backend(SourceKind kind);
 enum class SyntheticScene { MovingBars, StaticNoise, FocusChart };
 const char* synthetic_scene_name(SyntheticScene scene);
 struct SourceConfig {
     SourceKind kind = SourceKind::Synthetic;
     int camera_index = 0;
+    std::string device_path; // Linux webcam only; empty selects /dev/video<camera_index>.
     SyntheticScene scene = SyntheticScene::MovingBars;
     double noise_sigma = 8;
     std::uint64_t seed = 12345;

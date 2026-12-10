@@ -2,6 +2,58 @@
 
 ## Current state
 
+Milestone 7 — Linux and Embedded Backend is implemented, built, tested and independently reviewed; awaiting user delivery review. Development branch: codex/linux-v4l2-backend. Milestone 7 changes are local/uncommitted and not merged/pushed. Stop before Milestone 8; suitable hardware and a separately approved sensor-driver plan are required before driver behavior changes.
+
+The user accepted Milestone 6 merge and authorized Milestone 7. Milestone 6 was committed, fast-forward merged/pushed and remote-verified as 5e6f5c775384601f1e8f5743f3087d5099c322fb. Milestones 1–6 are published to GitHub main. No Milestone 7 publication was authorized or performed.
+
+## Linux backend delivered
+
+- Explicit Linux OpenCV CAP_V4L2 selection with numeric /dev/videoN or explicit /dev character-device path. Capability gate uses opened-node device_caps when present and accepts video-node-centric single-planar VIDEO_CAPTURE + STREAMING only. Metadata/multi-planar-only/MC-centric nodes are rejected.
+- Capture-worker-owned close-on-exec/nonblocking auxiliary control descriptor with node/bus-scoped identity checks. Standard exposure/gain/WB/focus and auto modes are discovered/validated. Linear 100-microsecond exposure does not advertise log2 AE. Requests, setter acceptance, readback and physical verification remain distinct; missing auto-controller mode remains unknown.
+- C11 UAPI helpers and small v4l2_probe: read-only capability/known-control JSON by default, explicit one-property --set, range/flags/grid/menu checks, structured errno and UTF-8 path handling. No sensor registers, kernel modules or camera permissions are changed.
+- Device path and selected-backend metadata in GUI/native exports/diagnostics; optional read-only Python preflight shares the process budget and retains fixed probe artifacts. SQLite/history accepts moved Linux sessions on Windows and normalizes metadata-only protocol additions/overridden indices.
+- Minimal Linux OpenCV component-library CMake route and native headless build, Linux-specific C/adapter/error integration tests, deployment/WSL/embedded requirements, documentation and learning sessions 22–25. Windows dependency pins and DirectShow are preserved.
+
+## Inspected environment and setup
+
+Existing Ubuntu 24.04.4 LTS WSL2: x86_64, kernel 6.18.58.1-microsoft-standard-WSL2, GCC 13.3.0, CMake 3.28.3, Python 3.12.3. No /dev/video* nodes exist. Docker client exists but daemon is stopped and was not started. Inside-sandbox WSL listing returned E_ACCESSDENIED; outside-sandbox use of the existing distro succeeded.
+
+Installed four Ubuntu OpenCV component-dev packages 4.6.0+dfsg-13.1ubuntu1 (core/imgproc/imgcodecs/videoio); no Qt meta-package or new vcpkg dependency. apt update also reported an unrelated pre-existing Hashicorp missing signing key; no key/security configuration was changed. Linux headers are linux-libc-dev 6.8.0-149.149. Distro videoio codec dependencies differ from Windows and are listed in notices.
+
+Initial DrvFS/NTFS builds succeeded with GNU Make clock-skew warnings. A /tmp build did not persist between invocations here; no root cause is asserted. A native user-cache build at /home/trung_le/.cache/camera-workbench-m7-01a18e05 then completed cleanly, without changing system clocks.
+
+## Verification actually performed
+
+- Native Linux C/C++ headless configuration/build succeeded, including C probe and all test targets. Final Linux CTest 9/9 passed in 19.44s: core 1.74s, pipeline 0.55s, pipeline_soak 5.39s, analysis 0.16s, controls 2.63s, diagnostics 5.79s, tuning_reporting 2.94s, v4l2_contract <0.01s, linux_backend 0.22s. Log: captures/linux-validation/ctest-linux.txt.
+- Windows Release build succeeded and CTest 7/7 passed in 22.31s: core 2.07s, pipeline 1.37s, pipeline_soak 5.54s, analysis 0.73s, controls 3.32s, diagnostics 6.06s, tuning_reporting 3.20s. A later Linux-only reported-mode clarification was verified by the final Linux suite; Windows-preprocessed behavior was unchanged.
+- Windows controls real-window smoke passed: simulated AE, nine-position focus/readback restore, software WB, JSON/PNG and clean shutdown. No Linux GUI build/run or physical camera/ARM validation was performed.
+- Simulated ioctl contracts verify DEVICE_CAPS override, metadata/MPLANE-only/MC rejection, disabled/read-only/write-only/inactive/grabbed flags, failed readback, range/step/menu holes, int32-safe arithmetic, near-integer rounding, mode-first/partial writes, setter/readback mismatch, saved errno and absence of invented mode evidence. Real /dev/null and missing/UTF-8 path errors are separately tested.
+- Linux synthetic soak passed six 5-second observation cycles, supervisor 31.263s elapsed, 900 observed frames and 923 captured, queue peak one, maximum observed gap 39.638323ms. Extra captures occur during checkpoint/output work before stop, not measured transport loss. Linux memory/fd sampling is explicitly unavailable; this is lifecycle/accounting evidence only. Artifact: captures/linux-soak/session-6atoqaxp.
+- Actual absent-device session captures/linux-camera-check/session-5xkzbkq7 records C probe /dev/video0 open/ENOENT, native V4L2 open failure, expected supervisor exit 1 and joined workers. It was imported on Windows into captures/linux-validation/history.sqlite3 and exported to captures/linux-validation/reports/report-j_7ktkaf with six original artifacts, including probe JSON/stderr. This is failure evidence, not successful capture or driver recovery.
+- Independent static review/follow-up fixed helper name hiding, rounded integer writes, errno retention, UTF-8 JSON and Linux label layout; checked optional preflight/history budget/evidence and documentation. No remaining actionable code issue was reported. Final documentation clarifies focus's observed-mode guard and unverified Linux resources/GUI/hardware. Reviewer did not execute tests; primary agent did.
+
+## Remaining limits
+
+- No physical Linux camera node, capture/control response, lens settling, unplug/replug, wedged-driver cancellation or ARM/CSI hardware behavior was verified. Linux GUI source has a V4L2 selector/path field but was not built/run; verified Linux deployment is headless.
+- Node/path/device-number/driver/card/bus identity is scoped and not a permanent serial or physical-continuity proof. Auxiliary readback and setter acceptance do not establish active stream/lens response. Mode/value requests are sequential and can partially change state.
+- Individual driver open/read/ioctl/close calls may block; nonblocking open and bounded EINTR attempts do not guarantee cancellation. External watchdog termination is not a device reset. Existing application timestamp/drop/noise/metric limitations remain.
+- MC-centric, multi-planar-only and vendor sensor pipelines need a separately configured supported API. Generic USB/V4L2 capture is not sensor-driver development. No driver/register/permission/forwarding changes, multi-camera support or Milestone 8 work was added.
+- Linux soak samples no memory/fd resources, and finite synthetic tests do not establish indefinite hardware stability. Filesystem/checkpoint/report I/O is not crash-atomic and can extend elapsed time. Probe status and native diagnostic outcome stay separate.
+
+## Exact next task
+
+Wait for user review of Linux and Embedded Backend. Apply requested fixes on codex/linux-v4l2-backend. Merge/push Milestone 7 only after approval. Do not begin Milestone 8 without explicit approval and suitable hardware/driver documentation; propose and obtain approval for the sensor-driver validation plan before behavior changes.
+
+Guide: docs/linux-backend.md. Investigation: docs/investigations/007-linux-v4l2-backend.md.
+
+## Historical Milestones 1–6 record
+
+The following records prior delivery; current state above takes precedence.
+
+# Progress — 2026-12-10
+
+## Current state
+
 Milestone 6 — Tuning and Reporting is implemented, built, tested and independently reviewed; awaiting user delivery review. Current branch: codex/tuning-and-reporting, created from published main 80cfd7b9d3a61dc31dff1a4204e773b2910364b6. Milestones 1–5 remain accepted/published. Milestone 6 changes are local and uncommitted, not merged/pushed. Do not begin Linux and Embedded Backend (Milestone 7) without approval.
 
 The user approved implementation on 2026-12-10. The implementation uses a Python/SQLite reporting companion for existing GUI analysis and headless diagnostic exports, with no new native dependency or capture/UI ownership change. History is CLI-accessible; no native history panel is claimed.

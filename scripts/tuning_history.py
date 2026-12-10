@@ -111,15 +111,20 @@ def database(path):
         connection.close()
 
 
-def _identity(kind, camera_index, controls):
+def _identity(kind, camera_index, controls, device_path=None):
     if kind not in ("synthetic", "webcam"):
         raise ValueError("Unknown capture source")
     if controls is not None:
         mapping(controls, "Controls")
     if kind == "webcam" and (type(camera_index) is not int or camera_index < 0):
         raise ValueError("Invalid webcam index")
-    return {"source": kind, "camera_index": camera_index if kind == "webcam" else None,
+    if device_path is not None and not isinstance(device_path, str):
+        raise ValueError("Device path must be text or null")
+    result = {"source": kind, "camera_index": camera_index if kind == "webcam" and not device_path else None,
             "device_identity": "Deterministic synthetic source; no camera hardware" if kind == "synthetic" else (controls or {}).get("device_identity")}
+    if kind == "webcam" and device_path:
+        result["device_path"] = device_path
+    return result
 
 
 def known_identity(identity):
@@ -160,6 +165,16 @@ def _control_parameters(controls):
         if name in result:
             raise ValueError("Duplicate control name")
         result[name] = {k: c.get(k) for k in ("units", "requested", "requested_auto", "backend_reported", "reported_auto")}
+    return result
+
+
+def _diagnostic_protocol(config):
+    # Optional backend labels are metadata, not a changed measurement protocol.
+    result = {k: v for k, v in config.items() if k not in ("faults", "selected_capture_backend")}
+    if not result.get("device_path"):
+        result.pop("device_path", None)
+    else:
+        result["camera_index"] = None  # An explicit path overrides this requested index.
     return result
 
 
@@ -210,6 +225,9 @@ def import_run(connection, path, label, context, controlled=False):
         document = load_json(add(report_name))
         for name in ("stdout.log", "stderr.log"):
             add(name)
+        if supervisor.get("device_probe") is not None:
+            add("v4l2-probe.json")
+            add("v4l2-probe.stderr.log")
     if type(document.get("schema_version")) is not int or document["schema_version"] != 1:
         raise ValueError("Unsupported native report schema")
     prefix = str(PurePosixPath(report_name).parent)
@@ -220,7 +238,7 @@ def import_run(connection, path, label, context, controlled=False):
         current = mapping(document["current"], "Current frame")
         metrics = _metrics(document["metrics"], "raw.")
         controls = document.get("frame_controls")
-        identity = _identity(current["source"], current.get("camera_index"), controls)
+        identity = _identity(current["source"], current.get("camera_index"), controls, current.get("device_path"))
         for n in ("width", "height"):
             if type(current.get(n)) is not int or not 1 <= current[n] <= 16384:
                 raise ValueError("Invalid image geometry")
@@ -282,7 +300,7 @@ def import_run(connection, path, label, context, controlled=False):
         if type(document.get("complete")) is not bool or type(document.get("passed")) is not bool:
             raise ValueError("Invalid diagnostic completion/pass flags")
         first = next((r.get("first") for r in runs if r.get("first")), None)
-        identity = _identity(config["source"], config.get("camera_index"), (first or {}).get("controls"))
+        identity = _identity(config["source"], config.get("camera_index"), (first or {}).get("controls"), config.get("device_path"))
         complete = document.get("complete") is True and bool(runs) and all(r.get("workers_joined") is True for r in runs)
         if supervisor and supervisor.get("status") != "completed":
             complete = False
@@ -319,7 +337,7 @@ def import_run(connection, path, label, context, controlled=False):
             identity["consistent"] = consistent
         if not consistent:
             findings.append(("observation", "Mixed/unknown webcam identities across selected cycle frames; baseline/comparison ineligible."))
-        scope = {"config": {k: v for k, v in config.items() if k != "faults"}}
+        scope = {"config": _diagnostic_protocol(config)}
         findings.append(("observation", f"{len(runs)} reported diagnostic runs; counts describe application observations, not transport losses."))
     else:
         raise ValueError("Expected analysis.json, native report.json or supervisor.json")
@@ -407,6 +425,9 @@ def compare(connection, baseline_name, candidate_id, policy=None):
     # Temporal noise scope is checked only when evaluating that metric, not raw-image measurements.
     before_scope = {k: v for k, v in before["scope"].items() if k not in ("noise_scope", "noise_identity", "noise_from_current_run")}
     after_scope = {k: v for k, v in after["scope"].items() if k not in ("noise_scope", "noise_identity", "noise_from_current_run")}
+    if before["kind"] == after["kind"] == "diagnostics":
+        before_scope = {"config": _diagnostic_protocol(before_scope["config"])}
+        after_scope = {"config": _diagnostic_protocol(after_scope["config"])}
     if before_scope != after_scope:
         reasons.append("Different geometry/ROI/scene/definitions or diagnostic protocol")
     rows = []

@@ -3,7 +3,7 @@
 Read docs/progress.md at session start; then inspect relevant code and tests. Code is authoritative. Preserve user changes. Use a development branch; never push, merge, or create remotes without approval.
 
 ## Scope and workflow
-Implement one approved milestone at a time. Milestones 1–5 are accepted and published to GitHub main. The user approved Milestone 6 Tuning and Reporting on 2026-12-10; develop it on codex/tuning-and-reporting. Stop for review before Milestone 7. Maintain roadmap, progress, learning, architecture, and dependency notices. Never claim unexecuted verification. Use an independent review agent at milestone end when available.
+Implement one approved milestone at a time. Milestones 1–6 are accepted and published to GitHub main; the user approved Milestone 6 merge and Milestone 7 Linux and Embedded Backend on 2026-12-10. Develop Milestone 7 on codex/linux-v4l2-backend. Stop for review before Milestone 8; sensor-driver changes need suitable hardware and a separately approved plan. Maintain roadmap, progress, learning, architecture, and dependency notices. Never claim unexecuted verification. Use an independent review agent at milestone end when available.
 
 ## Engineering
 C++17, Dear ImGui, GLFW/OpenGL, OpenCV, CMake/CTest; no Qt. Keep capture, processing, UI, diagnostics, and reporting separate. Use RAII, explicit ownership, descriptive names, and small interfaces. All graphics calls belong to the main/context thread. Capture and processing belong to a worker. Published cv::Mat data must never be mutated; clone at the source boundary. Bound all asynchronous work. Document backend blocking limitations. Hardware claims require hardware evidence. Synthetic inputs and faults must be identified.

@@ -113,6 +113,9 @@ int main(int argc, char** argv) {
         workbench::CaptureSession capture;
         workbench::AnalysisSession analyzer;
         int selection = 0, camera_index = 0, scene = 0;
+#ifdef __linux__
+        char device_path[512]{};
+#endif
         float sigma = 8;
         bool software_wb=false;
         std::shared_ptr<const workbench::AnalysisResult> wb_uploaded;
@@ -178,7 +181,11 @@ int main(int argc, char** argv) {
             ImGui::TextDisabled("Discover controls, inspect evidence, and run bounded 3A experiments");
             ImGui::BeginDisabled(active || closing);
             ImGui::SetNextItemWidth(ImGui::GetFontSize()*18);
+#ifdef __linux__
+            const char* sources[]={"Synthetic","Webcam / V4L2"};
+#else
             const char* sources[]={"Synthetic","Webcam / DirectShow"};
+#endif
             ImGui::Combo("Source",&selection,sources,2); ImGui::SameLine();
             if (selection==1) { ImGui::SetNextItemWidth(ImGui::GetFontSize()*5); ImGui::InputInt("Index",&camera_index); }
             else {
@@ -187,10 +194,16 @@ int main(int argc, char** argv) {
                 ImGui::Combo("Scene",&scene,scenes,3);
                 if (scene==1) { ImGui::SetNextItemWidth(ImGui::GetFontSize()*12); ImGui::SliderFloat("Sigma DN (seed 12345)",&sigma,0,32,"%.1f"); }
             }
+#ifdef __linux__
+            if(selection==1) {ImGui::TextUnformatted("Device path (empty uses index)");ImGui::SetNextItemWidth(-1);ImGui::InputText("##device_path",device_path,sizeof(device_path));}
+#endif
             if (ImGui::Button("Start capture")) {
                 workbench::SourceConfig config;
                 config.kind=selection==0 ? workbench::SourceKind::Synthetic : workbench::SourceKind::Webcam;
                 config.camera_index=camera_index;
+#ifdef __linux__
+                if(selection==1)config.device_path=device_path;
+#endif
                 config.scene=scene==1 ? workbench::SyntheticScene::StaticNoise : scene==2 ? workbench::SyntheticScene::FocusChart : workbench::SyntheticScene::MovingBars;
                 config.noise_sigma=sigma;
                 capture.start(config);

@@ -4,14 +4,15 @@
 
 `camera_diagnostics` is a separate headless C++ executable reusing workbench_core. It does not link the desktop UI or require a graphics context. Python 3.8+ is needed for the supervisor and six-case CTest suite; the native executable can run without Python. The GUI is unchanged and has no fault injection controls.
 
-Use `python scripts/run_diagnostics.py --config configs/diagnostics-healthy.json --timeout 15`. The script accepts `--exe`, `--config`, `--output`, `--timeout`; it emits a structured supervisor result. A config is a JSON object whose keys map to native CLI options below. Unknown keys and wrong types are rejected. Native validation enforces ranges before opening a source. No external Python packages, JSON parser library or shell command construction are used.
+Use `python scripts/run_diagnostics.py --config configs/diagnostics-healthy.json --timeout 15`. The script accepts `--exe`, `--config`, `--output`, `--timeout` and optional Linux `--v4l2-probe`; it emits a structured supervisor result. A config is a JSON object whose keys map to native CLI options below. Unknown keys and wrong types are rejected. Native validation enforces ranges before opening a source. No external Python packages, JSON parser library or shell command construction are used.
 
 Python callers can import `run_diagnostics` from `scripts/run_diagnostics.py` and call `run_diagnostics(executable, config, output, timeout)`. It returns a dictionary including status, exit_code, report_path, checkpoint_reports and evidence_directory. Use an absolute executable path outside the repository working directory. Relative CLI/config/output paths use the caller's working directory.
 
 | JSON key / CLI option | Default | Meaning and range |
 |---|---|---|
 | source | synthetic | synthetic or webcam |
-| camera_index | 0 | Nonnegative numeric webcam index; no hardware writes |
+| camera_index | 0 | Nonnegative numeric webcam index; explicit Linux device_path overrides it |
+| device_path | empty | Linux /dev character-device path; empty maps index to /dev/videoN. Windows webcam rejects a nonempty path. |
 | scene | moving | moving, static (gray/noise), focus (static chart); synthetic only |
 | noise_sigma / seed | 8 / 12345 | Static scene sigma 0..32 DN, seed 0..2147483647; irrelevant scene settings exported null |
 | duration_ms | 1000 | Observation budget per run, 1..600000 ms; includes startup |
@@ -56,3 +57,5 @@ Native deadlines are cooperative. CaptureSession.stop joins its workers and cann
 Physical webcam success, disconnect recovery, frozen hardware behavior, real transport losses and hardware soak remain unverified. Existing decoded-image, auxiliary-filter, application timestamp and blocking-I/O limitations remain. No SQLite, HTML comparison, tuning regression database, multi-camera, Linux or sensor-driver feature is added.
 
 Official API reference: [Python 3.11 subprocess](https://docs.python.org/3.11/library/subprocess.html#subprocess.run), consulted for timeout kill/wait behavior. Installed OpenCV/C++17 APIs and the existing capture interface are reused; dependency versions are unchanged.
+
+Milestone 7 integration: Linux capture selects CAP_V4L2 explicitly and native diagnostics identify application version 0.7.0. The optional --v4l2-probe EXE preflight is read-only, uses at most five seconds of the same outer process budget and retains v4l2-probe.json/stderr with separate status. Native overall outcome remains independently reported; it does not certify physical behavior or erase a failed probe. History import includes those artifacts for supervised sessions. See linux-backend.md for node suitability, units, permissions/WSL troubleshooting and verified Linux build commands.
