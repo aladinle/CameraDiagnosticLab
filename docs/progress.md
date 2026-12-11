@@ -1,6 +1,18 @@
-# Progress — 2026-12-10
+# Progress — 2026-12-11
 
-## Real webcam validation — 2026-12-10 (current task)
+## MC1 — Camera Discovery and Selection (current task)
+
+The user accepted MC1 review and approved merging/publishing MC1 to main on 2026-12-11, then authorized MC2 Concurrent Capture. MC1 was developed on `codex/camera-discovery-selection`. MC3–6 and Milestone 8 are outside the current implementation scope.
+
+Implemented Windows DirectShow read-only metadata discovery, an explicit Refresh action and identity-based selection of up to two devices. The GUI previews one selected device using the existing pipeline; it does not capture both simultaneously. Unknown/duplicate identities, duplicate indices and incomplete/error catalogs cannot be selected. Refresh follows known identities across changed indices and removes missing/ambiguous choices with a visible notice. Capture workers recheck the requested identity and unique mapping before/after OpenCV open. These checks reduce stale-index mistakes but cannot atomically prove the stream identity through concurrent hotplug/reorder. Linux retains existing manual index/path capture; MC1 automatic listing is Windows-only.
+
+One bounded asynchronous discovery runs only when Webcam is first selected or Refresh is requested. Synthetic-only launches do not enumerate camera devices. Refresh/selection are disabled while capture is active. COM references/interfaces stay on their owning worker; discovery does not open capture streams or write controls. Snapshot/analysis exports add selected_device_identity separately from backend control identity. The CLI standalone `camera_diagnostics --list-cameras` returns metadata JSON.
+
+Verification: Windows Release build and final core CTest 8/8 passed (21.05s); Linux headless build and CTest 10/10 passed (20.17s). The later Windows UI-only lazy-discovery refinement was rebuilt and exercised interactively; it does not change headless tests or Linux behavior. Real CLI listing found one GENERAL WEBCAM. Real GUI verified initial no-selection Start guard, selection, Refresh retention, 640x480 preview, disabled selection/Refresh while active, Stop retention, raw export and deselection Start guard. Exported selected identity matched listing and controls; PNG geometry and histogram counts validated. Only one physical camera was available: two-device/same-name/reordering/duplicate/failure cases used explicitly synthetic deterministic catalogs. No claim of actual two-camera or hotplug-reorder testing is made.
+
+Full details and limitations: [MC1 delivery](investigations/009-camera-discovery-selection.md). Private evidence is ignored under captures/mc1-validation. Independent review identified and fixed synthetic-path discovery isolation and strict metadata parsing; final read-only review completed with no remaining actionable findings. The reviewer checked retained summaries but did not execute tests/UI/hardware.
+
+## Real webcam validation — 2026-12-10 (published)
 
 User authorized Milestones 1–7 validation with the real webcam, explicitly excluded Milestone 8, confirmed stable scene/illumination, and performed USB unplug/replug when requested. The user accepted the independent review and approved merging/publishing these fixes and validation records to main on 2026-12-10. The fixes and validation records were committed as `b7b5d49be50f7602ce9ba2891db0bb1eda95e95c` and fast-forward merged into main. The development branch `codex/real-webcam-validation` is retained. This publication contains no private camera images or capture databases. Earlier publication records below remain historical.
 
@@ -56,7 +68,7 @@ Initial DrvFS/NTFS builds succeeded with GNU Make clock-skew warnings. A /tmp bu
 
 ## Exact next task
 
-The authorized real-webcam validation and independent review are complete with the documented hardware limits. The user passed review and approved publication of the local fixes and validation records on 2026-12-10. Milestone 8 still requires explicit authorization, suitable hardware/driver documentation and a separately approved sensor-driver change/validation plan. Do not push or merge the validation fixes without user approval.
+MC1 implementation, scoped verification and independent review are complete. The user approved MC1 publication and MC2 implementation on 2026-12-11. Publish MC1, then implement and review MC2 on a separate development branch. The prior real-webcam validation is published on main. Milestone 8 still requires explicit authorization, suitable hardware/driver documentation and a separately approved sensor-driver change/validation plan. Do not push or merge the validation fixes without user approval.
 
 Guide: docs/linux-backend.md. Investigation: docs/investigations/007-linux-v4l2-backend.md.
 

@@ -1,4 +1,6 @@
 #include "workbench/diagnostics.hpp"
+#include "workbench/camera_devices.hpp"
+#include "workbench/json.hpp"
 #include <charconv>
 #include <iostream>
 #include <stdexcept>
@@ -15,6 +17,19 @@ int number(const std::string& text) {
 int diagnostic_main(int argc,char** argv) {
     try {
         cv::setNumThreads(1);
+        if(argc==2 && std::string(argv[1])=="--list-cameras") {
+            const auto catalog=enumerate_cameras();
+            std::cout<<"{\"schema_version\":1,\"complete\":"<<(catalog.complete?"true":"false")<<",\"error\":";
+            json_string(std::cout,catalog.error);std::cout<<",\"devices\":[";
+            for(std::size_t i=0;i<catalog.devices.size();++i) {
+                if(i)std::cout<<',';
+                const auto& c=catalog.devices[i];
+                std::cout<<"{\"index\":"<<c.index<<",\"name\":";json_string(std::cout,c.name);
+                std::cout<<",\"identity\":";json_string(std::cout,c.identity);
+                std::cout<<",\"selectable\":"<<(selectable_camera(catalog,c)?"true":"false")<<'}';
+            }
+            std::cout<<"]}\n";return catalog.complete && catalog.error.empty()?0:2;
+        }
         DiagnosticConfig c;std::filesystem::path output="captures/diagnostics";
         for(int i=1;i<argc;++i) {
             const std::string key=argv[i];
@@ -24,6 +39,7 @@ int diagnostic_main(int argc,char** argv) {
                     "  --expect-motion --frozen-frames N --frozen-epsilon DN --recover\n"
                     "  --noise-sigma DN --seed N --open-error --error-at N --empty-at N --freeze-at N\n"
                     "  --delay-every N --delay-ms N\n"
+                    "  --list-cameras (standalone read-only Windows device metadata JSON; no capture)\n"
                     "Exit: 0 passed, 1 diagnostic finding, 2 invalid config/I/O. Faults synthetic-only.\n"
                     "Use scripts/run_diagnostics.py for a hard subprocess deadline.\n";return 0;
             }

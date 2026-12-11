@@ -3,6 +3,7 @@
 #include "workbench/analysis.hpp"
 #include "workbench/report.hpp"
 #include "workbench/controls_ui.hpp"
+#include "workbench/camera_devices.hpp"
 #include <array>
 #include <cmath>
 #include <cfloat>
@@ -113,6 +114,12 @@ int main(int argc, char** argv) {
         workbench::CaptureSession capture;
         workbench::AnalysisSession analyzer;
         int selection = 0, camera_index = 0, scene = 0;
+#ifdef _WIN32
+        workbench::CameraSelection cameras;
+        workbench::CameraDiscovery discovery;
+        std::string camera_message;
+        bool discovery_requested=false;
+#endif
 #ifdef __linux__
         char device_path[512]{};
 #endif
@@ -146,6 +153,13 @@ int main(int argc, char** argv) {
         }
         while (true) {
             glfwPollEvents();
+#ifdef _WIN32
+            workbench::CameraCatalog updated_cameras;
+            if(discovery.poll(updated_cameras)) {
+                const auto removed=cameras.refresh(std::move(updated_cameras));
+                camera_message=removed ? "Some selections were removed: device missing, identity ambiguous, or refresh failed." : "Camera list refreshed.";
+            }
+#endif
             auto status = capture.status();
             const bool active = status.state == workbench::CaptureState::Starting ||
                 status.state == workbench::CaptureState::Running || status.state == workbench::CaptureState::Stopping;
@@ -154,7 +168,11 @@ int main(int argc, char** argv) {
                 try { save_message = "Saved: " + saving.get().u8string(); }
                 catch (const std::exception& e) { save_message = std::string("Save failed: ") + e.what(); }
             }
-            if (closing && !active && !saving.valid()) break;
+            if (closing && !active && !saving.valid()
+#ifdef _WIN32
+                && !discovery.busy()
+#endif
+                ) break;
             if (!glfwGetWindowAttrib(desktop.window, GLFW_ICONIFIED) && !closing)
                 displayed = capture.acquire_display_frame();
             if (displayed && (displayed->bgr.size()!=last_size || displayed->run_id!=last_run)) {
@@ -177,8 +195,8 @@ int main(int argc, char** argv) {
             const auto* viewport = ImGui::GetMainViewport();
             ImGui::SetNextWindowPos(viewport->WorkPos); ImGui::SetNextWindowSize(viewport->WorkSize);
             ImGui::Begin("Workbench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
-            ImGui::TextColored(ImVec4(.3f,.8f,.9f,1),"CAMERA LAB / CONTROLS AND BASIC 3A");
-            ImGui::TextDisabled("Discover controls, inspect evidence, and run bounded 3A experiments");
+            ImGui::TextColored(ImVec4(.3f,.8f,.9f,1),"CAMERA LAB / CAMERA SELECTION");
+            ImGui::TextDisabled("Select cameras; MC1 previews one selected camera at a time");
             ImGui::BeginDisabled(active || closing);
             ImGui::SetNextItemWidth(ImGui::GetFontSize()*18);
 #ifdef __linux__
@@ -187,7 +205,13 @@ int main(int argc, char** argv) {
             const char* sources[]={"Synthetic","Webcam / DirectShow"};
 #endif
             ImGui::Combo("Source",&selection,sources,2); ImGui::SameLine();
-            if (selection==1) { ImGui::SetNextItemWidth(ImGui::GetFontSize()*5); ImGui::InputInt("Index",&camera_index); }
+            if (selection==1) {
+#ifdef _WIN32
+                ImGui::TextUnformatted("DirectShow device list");
+#else
+                ImGui::SetNextItemWidth(ImGui::GetFontSize()*5); ImGui::InputInt("Index",&camera_index);
+#endif
+            }
             else {
                 ImGui::SetNextItemWidth(ImGui::GetFontSize()*21);
                 const char* scenes[]={"Moving color bars","Static gray + simulated noise","Static focus chart"};
@@ -197,10 +221,58 @@ int main(int argc, char** argv) {
 #ifdef __linux__
             if(selection==1) {ImGui::TextUnformatted("Device path (empty uses index)");ImGui::SetNextItemWidth(-1);ImGui::InputText("##device_path",device_path,sizeof(device_path));}
 #endif
+#ifdef _WIN32
+            if(selection==1) {
+                if(!discovery_requested && !closing && !active) {
+                    discovery_requested=true;
+                    try {discovery.refresh();}catch(const std::exception& e){camera_message=e.what();}
+                }
+                ImGui::BeginDisabled(discovery.busy());
+                if(ImGui::Button("Refresh cameras")) {
+                    try {discovery.refresh();camera_message.clear();}
+                    catch(const std::exception& e){camera_message=e.what();}
+                }
+                ImGui::EndDisabled();
+                if(discovery.busy())ImGui::TextUnformatted("Reading camera list...");
+                if(!camera_message.empty())ImGui::TextWrapped("%s",camera_message.c_str());
+                if(!cameras.catalog().error.empty())ImGui::TextWrapped("Camera list: %s",cameras.catalog().error.c_str());
+                if(cameras.catalog().complete && cameras.catalog().devices.empty())ImGui::TextUnformatted("No video capture devices found. Connect a camera and Refresh.");
+                ImGui::Text("Selected %zu/%zu. Choose Preview for the single active stream.",cameras.selected().size(),workbench::CameraSelection::capacity);
+                ImGui::BeginChild("Camera choices",ImVec2(0,ImGui::GetFontSize()*6),ImGuiChildFlags_Borders);
+                for(std::size_t i=0;i<cameras.catalog().devices.size();++i) {
+                    const auto& device=cameras.catalog().devices[i];
+                    const bool valid=workbench::selectable_camera(cameras.catalog(),device);
+                    bool chosen=std::find(cameras.selected().begin(),cameras.selected().end(),device.identity)!=cameras.selected().end();
+                    ImGui::PushID(static_cast<int>(i));
+                    ImGui::BeginDisabled(discovery.busy() || !valid || (!chosen && cameras.selected().size()==workbench::CameraSelection::capacity));
+                    if(ImGui::Checkbox("##select",&chosen))cameras.select(device.identity,chosen);
+                    ImGui::EndDisabled();ImGui::SameLine();
+                    ImGui::Text("%s (index %d)",device.name.c_str(),device.index);
+                    if(valid && chosen) {
+                        ImGui::SameLine();
+                        if(ImGui::RadioButton("Preview",cameras.preview()==device.identity))cameras.set_preview(device.identity);
+                    }
+                    if(!valid)ImGui::TextWrapped("Unavailable: missing/duplicate identity, ambiguous index, or incomplete listing.");
+                    if(!device.identity.empty() && ImGui::TreeNode("Device identifier")) {
+                        ImGui::TextWrapped("%s",device.identity.c_str());ImGui::TreePop();
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndChild();
+            }
+            const auto* preview_camera=cameras.find(cameras.preview());
+            ImGui::BeginDisabled(selection==1 && (discovery.busy() || !preview_camera));
+#endif
             if (ImGui::Button("Start capture")) {
                 workbench::SourceConfig config;
                 config.kind=selection==0 ? workbench::SourceKind::Synthetic : workbench::SourceKind::Webcam;
                 config.camera_index=camera_index;
+#ifdef _WIN32
+                if(selection==1 && preview_camera) {
+                    config.camera_index=preview_camera->index;
+                    config.expected_device_identity=preview_camera->identity;
+                }
+#endif
 #ifdef __linux__
                 if(selection==1)config.device_path=device_path;
 #endif
@@ -208,6 +280,9 @@ int main(int argc, char** argv) {
                 config.noise_sigma=sigma;
                 capture.start(config);
             }
+#ifdef _WIN32
+            ImGui::EndDisabled();
+#endif
             ImGui::EndDisabled(); ImGui::SameLine();
             ImGui::BeginDisabled(!active || closing);
             if (ImGui::Button("Stop")) capture.request_stop();

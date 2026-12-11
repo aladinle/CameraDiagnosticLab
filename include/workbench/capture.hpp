@@ -25,6 +25,7 @@ struct SourceConfig {
     SyntheticScene scene = SyntheticScene::MovingBars;
     double noise_sigma = 8;
     std::uint64_t seed = 12345;
+    std::string expected_device_identity; // Optional GUI selection guard; legacy numeric CLI stays supported.
 };
 struct Frame {
     cv::Mat bgr; // Owned copy. Immutable after publication (including shallow Mat aliases).

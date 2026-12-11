@@ -1,4 +1,5 @@
 #include "workbench/capture.hpp"
+#include "workbench/camera_devices.hpp"
 #include "workbench/processing.hpp"
 #include <algorithm>
 #include <cmath>
@@ -105,14 +106,20 @@ public:
 #ifdef _WIN32
         if(!config_.device_path.empty())throw std::runtime_error("Explicit /dev device paths require the Linux V4L2 backend.");
         const auto identity=dshow_device_identity(config_.camera_index);
+        require_camera_identity(config_.expected_device_identity,identity);
+        if(!config_.expected_device_identity.empty())require_camera_mapping(enumerate_cameras(),config_.camera_index,config_.expected_device_identity);
         if (!camera_.open(config_.camera_index, cv::CAP_DSHOW))
             throw std::runtime_error("Cannot open webcam " + std::to_string(config_.camera_index) +
                 ". Check index, Windows camera privacy permissions, connection, and other camera apps.");
+        require_camera_identity(config_.expected_device_identity,dshow_device_identity(config_.camera_index));
+        if(!config_.expected_device_identity.empty())require_camera_mapping(enumerate_cameras(),config_.camera_index,config_.expected_device_identity);
         controls_=make_dshow_controls(config_.camera_index,identity);
 #elif defined(__linux__)
         const auto path=config_.device_path.empty() ? "/dev/video"+std::to_string(config_.camera_index) : config_.device_path;
         const auto identity=v4l2_device_identity(path);
+        require_camera_identity(config_.expected_device_identity,identity);
         if(!camera_.open(path,cv::CAP_V4L2))throw std::runtime_error("Cannot open V4L2 capture "+path+". Check video-node capabilities, permissions and competing streams.");
+        require_camera_identity(config_.expected_device_identity,v4l2_device_identity(path));
         controls_=make_v4l2_controls(path,identity);
 #else
         throw std::runtime_error("Webcam capture is implemented for Windows DirectShow and Linux V4L2 only.");

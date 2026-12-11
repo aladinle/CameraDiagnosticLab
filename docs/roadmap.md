@@ -16,3 +16,18 @@ Video files may be added when useful after foundation review. Python automation 
 ## Post-publication hardware validation
 
 M1–7 Windows webcam validation was authorized separately from M8 on 2026-12-10. See [actual result matrix](investigations/008-real-webcam-validation.md). Windows capture, image analysis/export, returned disconnect/reopen and report/history checks succeeded. Physical manual exposure/AE, fixed-settings temporal noise, unsupported native controls and Linux hardware are not blanket passes. M8 remains unapproved.
+
+## Multi-Camera Testing (separate from Milestone 8)
+
+The user approved this plan and authorized implementation of MC1 on 2026-12-10. Deliver one stage at a time; The user approved MC1 publication and authorized MC2 on 2026-12-11; later stages still wait.
+
+| Stage | Scope | State |
+|---|---|---|
+| MC1 — Camera Discovery and Selection | Windows list/identity, select up to two devices, duplicate/unknown guards, identity-aware refresh; one preview | Implemented and independently reviewed on codex/camera-discovery-selection; accepted for publication on 2026-12-11. One real camera tested; multi-device cases use fixtures. |
+| MC2 — Concurrent Capture | Independent capture pipelines and individual/all lifecycle controls | Planned |
+| MC3 — Multi-Camera Viewer | Grid preview and per-camera diagnostics | Planned |
+| MC4 — Per-Camera Analysis and Controls | Isolated ROI/reference/noise/WB/control routing | Planned |
+| MC5 — Group Diagnostics and Reporting | Parallel supervised checks, grouped evidence/history/reports | Planned |
+| MC6 — Hardware Validation and Delivery | Actual two-camera lifecycle/disconnect/soak/resource checks and independent review | Planned |
+
+Initial target is two Windows cameras; higher counts depend on measurements. Concurrent capture does not promise synchronized exposure. Only one real webcam is available in the present session; deterministic multi-device fixtures do not establish two-camera hardware success. Milestone 8 sensor-driver work remains unapproved.

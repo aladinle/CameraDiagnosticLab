@@ -1,4 +1,6 @@
 #include "workbench/controls.hpp"
+#include "workbench/camera_devices.hpp"
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #ifdef _WIN32
@@ -22,18 +24,21 @@ ComPtr<IMoniker> moniker_at(int index) {
         if(i==index) return item;
     }
 }
-std::string device_path(IMoniker* moniker) {
+std::string moniker_property(IMoniker* moniker,const wchar_t* name) {
     if(!moniker) return {};
     ComPtr<IPropertyBag> properties;
     if(FAILED(moniker->BindToStorage(nullptr,nullptr,IID_PPV_ARGS(&properties)))) return {};
     struct VariantValue {VARIANT value;VariantValue(){VariantInit(&value);}~VariantValue(){VariantClear(&value);}} path;
-    if(FAILED(properties->Read(L"DevicePath",&path.value,nullptr)) || path.value.vt!=VT_BSTR || !path.value.bstrVal) return {};
-    const int size=WideCharToMultiByte(CP_UTF8,0,path.value.bstrVal,-1,nullptr,0,nullptr,nullptr);
-    if(size<=1)return {};
+    if(FAILED(properties->Read(name,&path.value,nullptr)) || path.value.vt!=VT_BSTR || !path.value.bstrVal || SysStringLen(path.value.bstrVal)>4096) return {};
+    const int length=static_cast<int>(SysStringLen(path.value.bstrVal));
+    if(!length || std::find(path.value.bstrVal,path.value.bstrVal+length,L'\0')!=path.value.bstrVal+length)return {};
+    const int size=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,path.value.bstrVal,length,nullptr,0,nullptr,nullptr);
+    if(size<=0)return {};
     std::string result(static_cast<std::size_t>(size),'\0');
-    if(!WideCharToMultiByte(CP_UTF8,0,path.value.bstrVal,-1,result.data(),size,nullptr,nullptr))return {};
-    result.pop_back();return result;
+    if(!WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,path.value.bstrVal,length,result.data(),size,nullptr,nullptr))return {};
+    return result;
 }
+std::string device_path(IMoniker* moniker) {return moniker_property(moniker,L"DevicePath");}
 long property(ControlId id) {
     switch(id) {
     case ControlId::Exposure:return CameraControl_Exposure;
@@ -113,6 +118,27 @@ public:
     ControlReply set(ControlRequest) override {return {false,{}, {},reason_};}
     std::string identity() const override{return "Unknown; controls disabled";}
 };
+}
+CameraCatalog enumerate_cameras() {
+    CameraCatalog result;
+    ComApartment apartment;
+    if(FAILED(apartment.result)) {result.error="Cannot initialize discovery COM apartment.";return result;}
+    ComPtr<ICreateDevEnum> devices;
+    if(FAILED(CoCreateInstance(CLSID_SystemDeviceEnum,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&devices)))) {
+        result.error="Cannot create DirectShow device enumerator.";return result;
+    }
+    ComPtr<IEnumMoniker> enumeration;
+    const auto hr=devices->CreateClassEnumerator(CLSID_VideoInputDeviceCategory,&enumeration,0);
+    if(hr==S_FALSE) {result.complete=true;return result;}
+    if(hr!=S_OK || !enumeration) {result.error="Cannot enumerate DirectShow video devices.";return result;}
+    for(int index=0;;++index) {
+        ComPtr<IMoniker> item;const auto next=enumeration->Next(1,&item,nullptr);
+        if(next==S_FALSE) {result.complete=true;return result;}
+        if(next!=S_OK || !item) {result.error="DirectShow device enumeration was interrupted.";return result;}
+        if(result.devices.size()==CameraCatalog::capacity) {result.error="Camera catalog limit exceeded.";return result;}
+        auto name=moniker_property(item.Get(),L"FriendlyName");
+        result.devices.push_back({index,name.empty()?"Unnamed video device":name,device_path(item.Get())});
+    }
 }
 std::string dshow_device_identity(int index) {
     ComApartment apartment;

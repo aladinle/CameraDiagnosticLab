@@ -32,6 +32,8 @@ void identity_json(std::ostream& out, const Frame& frame) {
         << ",\"source\":\"" << (synthetic ? "synthetic" : "webcam")
         << "\",\"camera_index\":" << frame.source.camera_index << ",\"device_path\":";
     if(!synthetic && !frame.source.device_path.empty())json_string(out,frame.source.device_path);else out<<"null";
+    out<<",\"selected_device_identity\":";
+    if(!synthetic && !frame.source.expected_device_identity.empty())json_string(out,frame.source.expected_device_identity);else out<<"null";
     out<<",\"selected_capture_backend\":";json_string(out,selected_capture_backend(frame.source.kind));out<<",\"synthetic_settings\":";
     if (synthetic) {
         out << "{\"scene\":\"" << synthetic_scene_name(frame.source.scene)
