@@ -12,3 +12,7 @@ Each milestone ends with verification, review, updated learning notes, and expli
 8. **Sensor Driver Learning Extension (awaiting approval and suitable hardware)**: requires suitable hardware and supported existing driver. Study modes/registers/controls/timing/streaming/responsibilities. Propose justified small change and validation plan before hardware behavior changes. Use documented registers, never invented values.
 
 Video files may be added when useful after foundation review. Python automation is available in Milestone 5; SQLite history/baselines and offline reporting are available through the Milestone 6 companion. The Linux headless V4L2/C utility path is implemented; physical hardware/ARM and Linux GUI remain unverified. Sensor-driver work awaits separate approval.
+
+## Post-publication hardware validation
+
+M1–7 Windows webcam validation was authorized separately from M8 on 2026-12-10. See [actual result matrix](investigations/008-real-webcam-validation.md). Windows capture, image analysis/export, returned disconnect/reopen and report/history checks succeeded. Physical manual exposure/AE, fixed-settings temporal noise, unsupported native controls and Linux hardware are not blanket passes. M8 remains unapproved.

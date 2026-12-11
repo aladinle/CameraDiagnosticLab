@@ -1,6 +1,18 @@
 # Progress — 2026-12-10
 
-## Current state
+## Real webcam validation — 2026-12-10 (current task)
+
+User authorized Milestones 1–7 validation with the real webcam, explicitly excluded Milestone 8, confirmed stable scene/illumination, and performed USB unplug/replug when requested. The user accepted the independent review and approved merging/publishing these fixes and validation records to main on 2026-12-10. The development branch is `codex/real-webcam-validation`; publication is being performed under that approval. Earlier publication records below remain historical.
+
+Windows GENERAL WEBCAM (USB VID_1B3F/PID_2247, Microsoft usbvideo) captured 640×480 successfully. Native GUI preview/stop-retained image/drag ROI/reference comparison/software WB/export were exercised. Five start/stop cycles and a 30-second actual-camera soak passed (665 captured/processed/observed frames, queue peak one, zero processing drops/failures, maximum observed gap 50.5473ms). Real user USB unplug produced the expected returned-frame error, joined workers, and diagnostic exit 1; after replug, three fresh capture cycles passed. This does not prove bounded shutdown for a wedged driver or automatic reconnect.
+
+Hardware testing exposed a COM apartment mismatch: OpenCV DSHOW initializes the capture worker as STA; auxiliary controls previously requested MTA only. The balanced COM guard now acquires the existing STA/MTA model. Cold/MTA/STA reference-lifetime regressions pass. DirectShow requests also quantize validated near-grid doubles before integer conversion. Exposure discovery now works, but actual manual Set requests (-4/-6) returned accepted while readback remained -4/auto=true. Original -4/auto=true request/readback was restored. Controlled temporal noise and AE are therefore skipped, not passed; gain/physical WB/focus are unavailable through this adapter. Software WB and raw immutable PNG roundtrip passed.
+
+SQLite archived actual analysis and diagnostic evidence; real-data comparisons produced observed/pass/regression outcomes under explicitly chosen policies. These are reporting checks, not evidence of physical tuning improvement. JSON/HTML/ZIP generation and every exported artifact SHA-256 were checked; HTML visual rendering was not checked. Windows Release build and CTest 7/7 passed (21.55s); Linux headless rebuild and CTest 9/9 passed (19.74s). No Linux /dev/video* node or usbipd command was found; real V4L2/ARM/CSI and Linux GUI remain unverified. No forwarding, OS privacy/security, driver or Milestone 8 changes were made.
+
+Full matrix, reproducing commands, failures, caveats and local evidence: [real-webcam validation](investigations/008-real-webcam-validation.md). Images/unique device identity and SQLite/ZIP evidence stay in ignored `captures/real-webcam/`, not GitHub. Independent read-only review completed with no remaining actionable correctness or evidence-classification finding. The reviewer did not execute hardware tests.
+
+## Publication state (historical)
 
 The user approved merging Milestone 7 on 2026-12-10. Linux and Embedded Backend was committed as ad71de112647ad0a487cce6bf478a4ba9c77e37a, fast-forward merged into main, pushed and remote-verified. Milestones 1–7 are accepted/published. The publication checkout is main; codex/linux-v4l2-backend is retained for requested fixes. Milestone 8 has not started or been approved; suitable hardware and a separately approved sensor-driver plan are required before driver behavior changes.
 
@@ -44,7 +56,7 @@ Initial DrvFS/NTFS builds succeeded with GNU Make clock-skew warnings. A /tmp bu
 
 ## Exact next task
 
-Wait for explicit authorization and suitable hardware/driver documentation before Milestone 8. The current request only asked for its scope after merging Milestone 7. Milestones 1–7 are published; use a development branch for requested fixes. Propose and obtain approval for a sensor-driver change/validation plan before modifying hardware behavior.
+The authorized real-webcam validation and independent review are complete with the documented hardware limits. The user passed review and approved publication of the local fixes and validation records on 2026-12-10. Milestone 8 still requires explicit authorization, suitable hardware/driver documentation and a separately approved sensor-driver change/validation plan. Do not push or merge the validation fixes without user approval.
 
 Guide: docs/linux-backend.md. Investigation: docs/investigations/007-linux-v4l2-backend.md.
 

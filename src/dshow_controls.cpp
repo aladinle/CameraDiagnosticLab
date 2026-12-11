@@ -6,13 +6,10 @@
 #include <windows.h>
 #include <dshow.h>
 #include <wrl/client.h>
+#include "workbench/com_apartment.hpp"
 namespace workbench {
 namespace {
 using Microsoft::WRL::ComPtr;
-struct Apartment {
-    HRESULT result=CoInitializeEx(nullptr,COINIT_MULTITHREADED);
-    ~Apartment(){if(SUCCEEDED(result)) CoUninitialize();}
-};
 ComPtr<IMoniker> moniker_at(int index) {
     if(index<0) return {};
     ComPtr<ICreateDevEnum> devices;
@@ -48,7 +45,7 @@ long property(ControlId id) {
 }
 bool camera_property(ControlId id){return id==ControlId::Exposure || id==ControlId::Focus;}
 class DirectShowControls final : public NativeControls {
-    Apartment apartment_; // Outlives all COM interfaces below.
+    ComApartment apartment_; // Outlives all COM interfaces below.
     ComPtr<IBaseFilter> filter_;
     ComPtr<IAMCameraControl> camera_;
     ComPtr<IAMVideoProcAmp> video_;
@@ -100,7 +97,7 @@ public:
         if(!valid_control_request(c,request)) return {false,c.reported,c.reported_auto,"Unsupported mode or invalid range/step value."};
         if(device_path(moniker_at(index_).Get())!=identity_) return {false,{}, {},"Device index mapping changed; restart capture before writing controls."};
         const long flags=request.automatic ? 1L : 2L;
-        const long value=static_cast<long>(request.value);
+        const long value=static_cast<long>(quantize_control(c,request.value));
         const HRESULT hr=camera_property(request.id) ? camera_->Set(property(request.id),value,flags) : video_->Set(property(request.id),value,flags);
         const auto after=read()[control_index(request.id)];
         return {SUCCEEDED(hr),after.reported,after.reported_auto,SUCCEEDED(hr) ?
@@ -118,7 +115,7 @@ public:
 };
 }
 std::string dshow_device_identity(int index) {
-    Apartment apartment;
+    ComApartment apartment;
     if(FAILED(apartment.result)) return {};
     return device_path(moniker_at(index).Get());
 }

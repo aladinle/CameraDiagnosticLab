@@ -8,11 +8,41 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#ifdef _WIN32
+#include "workbench/com_apartment.hpp"
+#endif
 using namespace workbench;
 using namespace std::chrono_literals;
 namespace {
 void require(bool value,const char* message){if(!value)throw std::runtime_error(message);}
-void near(double actual,double expected,double tolerance,const char* message){require(std::isfinite(actual)&&std::abs(actual-expected)<=tolerance,message);}
+void com_apartments() {
+#ifdef _WIN32
+    for(int model:{-1,static_cast<int>(COINIT_MULTITHREADED),static_cast<int>(COINIT_APARTMENTTHREADED)}) {
+        std::exception_ptr error;
+        std::thread thread([&] {
+            try {
+                const bool initialized=model>=0;
+                if(initialized) require(SUCCEEDED(CoInitializeEx(nullptr,static_cast<DWORD>(model))),"Test COM initialization");
+                {
+                    ComApartment apartment;require(SUCCEEDED(apartment.result),"Controls accept cold/MTA/pre-existing OpenCV-like STA worker");
+                    APTTYPE type;APTTYPEQUALIFIER qualifier;
+                    require(SUCCEEDED(CoGetApartmentType(&type,&qualifier)),"COM model available");
+                    const bool sta=model==static_cast<int>(COINIT_APARTMENTTHREADED);
+                    require(sta ? type==APTTYPE_STA || type==APTTYPE_MAINSTA : type==APTTYPE_MTA,"Existing model preserved");
+                }
+                APTTYPE type;APTTYPEQUALIFIER qualifier;
+                if(initialized) {
+                    require(SUCCEEDED(CoGetApartmentType(&type,&qualifier)),"Guard must not uninitialize caller's COM reference");
+                    CoUninitialize();
+                }
+                require(CoGetApartmentType(&type,&qualifier)==CO_E_NOTINITIALIZED,"All successful COM references balanced");
+            } catch(...) {error=std::current_exception();}
+        });
+        thread.join();if(error)std::rethrow_exception(error);
+    }
+#endif
+}
+void expect_near(double actual,double expected,double tolerance,const char* message){require(std::isfinite(actual)&&std::abs(actual-expected)<=tolerance,message);}
 CaptureStatus until(CaptureSession& session,const std::function<bool(const CaptureStatus&)>& done) {
     const auto deadline=Clock::now()+8s;
     while(Clock::now()<deadline) {auto s=session.status();if(done(s))return s;std::this_thread::sleep_for(2ms);}
@@ -21,16 +51,19 @@ CaptureStatus until(CaptureSession& session,const std::function<bool(const Captu
 ControlList simulation() {auto source=make_source({});source->open();return source->controls();}
 void validation_and_white_balance() {
     auto values=simulation();const auto& exposure=values[0];
+    auto integer_exposure=exposure;integer_exposure.minimum=-13;integer_exposure.maximum=-1;integer_exposure.step=1;
+    require(valid_control_request(integer_exposure,{ControlId::Exposure,-5.99999999,false}) &&
+        static_cast<long>(quantize_control(integer_exposure,-5.99999999))==-6,"DirectShow near-grid request quantizes rather than truncates");
     require(exposure.supported && exposure.manual_supported && exposure.simulated && exposure.log2_exposure,"Simulated exposure discovery");
     require(valid_control_request(exposure,{ControlId::Exposure,-6.25,false}),"Valid stepped control");
     for(double value:{-9.,1.,-6.1,std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity()})
         require(!valid_control_request(exposure,{ControlId::Exposure,value,false}),"Reject range/step/nonfinite request");
     require(!valid_control_request(exposure,{ControlId::Exposure,-4,true}),"Unsupported backend auto disabled");
-    near(quantize_control(exposure,-6.1),-6,1e-12,"Grid quantization");
+    expect_near(quantize_control(exposure,-6.1),-6,1e-12,"Grid quantization");
     cv::Mat cast(5,7,CV_8UC3,cv::Scalar(50,100,150));auto before=cast.clone();
     const auto balanced=gray_world_white_balance(cast,{0,0,7,5});
     require(balanced.bgr.at<cv::Vec3b>(0,0)==cv::Vec3b(100,100,100),"Gray-world known neutralization");
-    near(balanced.gains_bgr[0],2,1e-12,"Blue channel gain");near(balanced.gains_bgr[2],2./3,1e-12,"Red channel gain");
+    expect_near(balanced.gains_bgr[0],2,1e-12,"Blue channel gain");expect_near(balanced.gains_bgr[2],2./3,1e-12,"Red channel gain");
     require(cv::norm(cast,before,cv::NORM_INF)==0,"Software WB preserves input");
     auto black=gray_world_white_balance(cv::Mat::zeros(2,2,CV_8UC3),{0,0,2,2});
     require(cv::countNonZero(black.bgr.reshape(1))==0,"Black has no manufactured signal");
@@ -153,5 +186,5 @@ void lifecycle() {
     require(session.status().controls->experiment.restore_accepted==true,"Stop cancels sweep and restores initial focus");
 }
 }
-int main(){try{cv::setNumThreads(1);validation_and_white_balance();decisions();queue_bound();lifecycle();std::cout<<"PASS: controls/ranges/units, WB, AE, focus sweep/cancel/restore, readback distinction, worker lifecycle\n";return 0;}
+int main(){try{cv::setNumThreads(1);com_apartments();validation_and_white_balance();decisions();queue_bound();lifecycle();std::cout<<"PASS: COM ownership (Windows), controls/ranges/units, WB, AE, focus sweep/cancel/restore, readback distinction, worker lifecycle\n";return 0;}
 catch(const std::exception& e){std::cerr<<"FAIL: "<<e.what()<<'\n';return 1;}}

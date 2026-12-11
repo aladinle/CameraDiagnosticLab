@@ -225,3 +225,11 @@ Verification: Linux and Windows suites plus a Windows GUI smoke pass. A six-cycl
 Exercise: compare Linux and Windows pipeline_soak logs and identify which resource statements have measurements. Questions: Why are unsupported zero counters not evidence of no memory growth? What additional evidence is needed before claiming ARM-board deployment works? What hardware/driver documentation and approved plan are needed before Milestone 8 sensor changes?
 
 Linux and Embedded Backend was accepted and published on 2026-12-10. Sensor Driver Learning Extension (Milestone 8) is not approved and needs suitable hardware plus a separate plan before driver behavior changes.
+
+## Session 26: real webcam evidence and COM model ownership
+
+The real webcam revealed an integration failure synthetic sources did not exercise: capture initialized COM as STA, while auxiliary discovery tried MTA. RPC_E_CHANGED_MODE means the current apartment differs, not that COM is unavailable. The guard acquires a reference in the existing model, balances successful S_OK/S_FALSE calls, and releases interfaces before apartment teardown. Dedicated cold/MTA/STA tests protect ownership.
+
+On this webcam GetRange advertises manual exposure, Set accepts it, but Get remains -4/auto=true. Do not treat an accepted request as manual mode, calibrated shutter movement or image improvement. The harness restores the original auto request, skips controlled noise and AE, and retains all observations. Software white balance operates on a derived decoded image; raw PNG/reference immutability is checked separately. Real USB unplug/replug establishes returned-error cleanup and fresh reopen on this device only. A diagnostic exit 1 is expected when deliberately removing the camera; it does not mean the disconnect detector failed.
+
+Exercise: compare requested/accepted/reported/mode fields in the darker export and explain why brightness delta 0.117 DN cannot establish exposure response. Explain why stable user illumination does not guarantee fixed internal auto/ISP settings, why WSL without /dev/video* cannot validate V4L2 hardware, and why a 30-second soak does not prove indefinite stability.
