@@ -56,3 +56,5 @@ MC1 Camera Discovery and Selection (2026-12-10) adds no package or version chang
 MC2 Concurrent Capture (2026-12-11) adds no dependency/version change. Fixed slots, shared_mutex/reservations and analysis context fencing use C++17 facilities and the existing OpenCV/DirectShow stack. No OpenCV vendor source or sensor driver was patched.
 
 MC3 Multi-Camera Viewer (2026-12-11) adds no package/version change. Grid layout/rendering uses existing Dear ImGui, GLFW/OpenGL, OpenCV RGB frames and C++17 fixed arrays. No capture backend/vendor source or sensor driver changed.
+
+MC4 Per-Camera Analysis and Controls (2026-12-11) adds no package/version change. Per-slot workspaces, dispatch/session ownership and bounded workers use C++17 and existing OpenCV/ImGui facilities. No vendor source or sensor driver changed.

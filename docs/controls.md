@@ -73,3 +73,7 @@ The pinned local OpenCV 4.12 cap_dshow.cpp was inspected to confirm enumeration 
 ## Linux backend addition
 
 V4L2 exposure uses 100-microsecond linear units and does not advertise log2 exposure, so the existing log2 AE button is disabled for this hardware control. Gain/focus units remain driver-defined; WB temperature is nominal Kelvin. Standard auto controls/menu items and flags determine availability. Mode may be changed before a manual value write; a later failure preserves observed actual state and is not an atomic rollback. The C probe can query read-only or explicitly write one named property. No physical Linux camera/control/lens behavior was verified; detailed mapping, node/identity scope and CLI recipes are in linux-backend.md.
+
+## MC4 per-camera routing
+
+Each prepared slot has a separate ControlPanel input draft/AE target and its CaptureSession's bounded command/history/experiment state. Inspect preserves drafts; source reassignment resets them and a new capture run initializes inputs from fresh readback. Workspace dispatch checks the immutable application session ID, current run and owned frame before queueing. No command is broadcast. Unsupported controls and missing modes remain disabled per camera, and physically verified stays false. Background experiments continue on their owning capture worker when another camera is inspected. Stop cancels/restores according to the existing experiment contract, subject to backend blocking limits. On the tested real webcam manual Set/readback remains unconfirmed; no new driver workaround was added.

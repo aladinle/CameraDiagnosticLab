@@ -9,6 +9,7 @@
 
 namespace workbench {
 namespace {
+std::atomic<std::uint64_t> next_session_id{0};
 double milliseconds(Clock::duration duration) {
     return std::chrono::duration<double, std::milli>(duration).count();
 }
@@ -23,6 +24,7 @@ const char* state_name(CaptureState state) {
     }
     return "Unknown";
 }
+CaptureSession::CaptureSession() : session_id_(++next_session_id) {status_.session_id=session_id_;}
 CaptureSession::~CaptureSession() { stop(); }
 bool CaptureSession::start(SourceConfig config, std::unique_ptr<CaptureSource> source, Processor processor) {
     {
@@ -38,6 +40,7 @@ bool CaptureSession::start(SourceConfig config, std::unique_ptr<CaptureSource> s
         queue_.clear();
         control_commands_.clear();
         status_ = {};
+        status_.session_id=session_id_;
         status_.run_id = ++next_run_id_;
         status_.state = CaptureState::Starting;
         last_submitted_id_ = 0;
@@ -81,7 +84,7 @@ bool CaptureSession::clear_retained() {
         if(status_.state==CaptureState::Starting || status_.state==CaptureState::Running || status_.state==CaptureState::Stopping)return false;
     }
     if(worker_.joinable())worker_.join(); // Terminal state is published after source release/processing join.
-    std::lock_guard<std::mutex> lock(mutex_);status_={};return true;
+    std::lock_guard<std::mutex> lock(mutex_);status_={};status_.session_id=session_id_;return true;
 }
 std::shared_ptr<const Frame> CaptureSession::acquire_display_frame() {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -94,7 +97,7 @@ std::shared_ptr<const Frame> CaptureSession::acquire_display_frame() {
 void CaptureSession::record_display_submission(const std::shared_ptr<const Frame>& frame) {
     if (!frame) return;
     std::lock_guard<std::mutex> lock(mutex_);
-    if (frame->run_id != status_.run_id ||
+    if (frame->session_id != session_id_ || frame->run_id != status_.run_id ||
         (status_.stats.display_submitted && frame->id <= last_submitted_id_)) return;
     last_submitted_id_ = frame->id;
     ++status_.stats.display_submitted;
@@ -234,6 +237,7 @@ void CaptureSession::run(SourceConfig config, std::unique_ptr<CaptureSource> sou
             frame->id = count++;
             frame->captured_at = now;
             frame->source = config;
+            frame->session_id=session_id_;
             frame->controls=evidence;
             frame->measure_control_feedback=experiment.status().active;
             {

@@ -48,6 +48,7 @@ std::filesystem::path save_snapshot(const Frame& frame, const std::filesystem::p
         metadata<<",\n  \"selected_device_identity\": ";
         if(frame.source.kind==SourceKind::Webcam && !frame.source.expected_device_identity.empty())json_string(metadata,frame.source.expected_device_identity);else metadata<<"null";
         metadata << ",\n  \"selected_capture_backend\": ";json_string(metadata,selected_capture_backend(frame.source.kind));
+        metadata<<",\n  \"capture_session_id\": "<<frame.session_id;
         metadata << ",\n  \"synthetic_settings\": ";
         if (frame.source.kind==SourceKind::Synthetic) {
             metadata << "{\"scene\":\"" << synthetic_scene_name(frame.source.scene)

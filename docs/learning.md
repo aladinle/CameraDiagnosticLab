@@ -261,3 +261,13 @@ A stopped card retains its last immutable image. After restart or source reconfi
 The first single-column smoke incorrectly required a card outside the viewport to have display submissions and timed out. The corrected test scrolls to each card; it tests visible rendering rather than weakening accounting. Separate smokes cover two synthetic sources, explicitly injected synthetic read failure/recovery and one physical webcam plus a synthetic peer. Only the latter accesses hardware, and it still does not prove two-camera USB/driver reliability.
 
 Exercise: explain why an offscreen card can keep capturing while showing consumer skips; why another camera's frame must never increment the focused session's submission counter; and what additional evidence is required for exposure-synchronized or two-physical-camera claims.
+
+## Session 30: camera-bound analysis and command routing
+
+MC4 gives each prepared camera one bounded analyzer and its own ROI/reference/WB/noise settings. Inspect changes visibility, not analysis ownership. Separate ControlPanels keep unsent values/AE targets, while dispatch validates the target capture session and current owned run/frame. A reference from the peer is rejected rather than silently adopted. Native UI practice with two simulated sources retained a -5 draft for camera1 while camera2 stayed -4; applying it changed only camera1's backend readback.
+
+A run/frame pair is not enough to identify an image: two capture objects can both have run1/frame1. CaptureSession now mints an immutable process-local session ID and publishes it with frames/status. Workspaces and display accounting reject peer IDs even with identical source configs. The ID is not a serial, persistent camera identity or baseline key. Existing selected/control identity remains separate.
+
+Restarting the same source clears old noise/acknowledgment and filters old results but retains deliberate ROI/WB/reference state. Reassignment may reset it; it is not permanent settings storage. Two-synthetic and one-real-plus-synthetic GUI checks retain independent references and ROI/WB settings; the real-camera path does not write controls or claim controlled noise when manual mode is unconfirmed. All evidence stays local.
+
+Exercise: explain why a matching source configuration still cannot authorize a peer frame; why reference preservation across a restart does not prove held exposure/illumination; and why one export future retaining an immutable result is safer than reading the currently inspected camera when the save finishes.

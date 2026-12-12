@@ -53,3 +53,7 @@ The reporting companion retains these native measurement definitions unchanged. 
 ## Linux evidence addition (Milestone 7)
 
 Measurement formulas remain unchanged. Linux exposure controls use linear 100-microsecond units; existing log2 AE capability is false for them. Source/control/diagnostic metadata retain selected CAP_V4L2 and explicit path, while frame IDs and monotonic timestamps remain application observations. Linux synthetic soak does not sample memory/fd resources, and no physical camera performance/loss claim follows. Optional probe outcomes are separate from native diagnostics; see linux-backend.md.
+
+## MC4 workspace scope
+
+Each camera now has a separate bounded analyzer, requested ROI, immutable reference, software WB and noise accumulator. Other-camera frames/references are rejected using application session ownership, not local run/frame ID alone. Inspect changes do not reset measurements. New same-source runs clear prior noise and fixed-scene acknowledgment; geometry/control changes retain existing cancellation/validation semantics. A completed noise result records its own source/control scope. Source reassignment may reset the workspace. capture_session_id is process-local routing evidence, not physical identity or a repeatable baseline key. Frame samples remain observed decoded images with motion/flicker/ISP limits; on the available webcam, controlled noise was skipped because manual settings were not confirmed.

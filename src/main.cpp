@@ -5,6 +5,7 @@
 #include "workbench/controls_ui.hpp"
 #include "workbench/camera_devices.hpp"
 #include "workbench/capture_group.hpp"
+#include "workbench/camera_workspace.hpp"
 #include "workbench/diagnostics.hpp"
 #include <array>
 #include <cmath>
@@ -111,6 +112,11 @@ int main(int argc, char** argv) {
         const bool controls_smoke=argc==2 && std::string(argv[1])=="--controls-smoke-test";
         const bool smoke = argc == 2 && std::string(argv[1]) == "--smoke-test";
         const bool grid_smoke=argc==2 && (std::string(argv[1])=="--grid-smoke-test" || std::string(argv[1])=="--grid-webcam-smoke-test" || std::string(argv[1])=="--grid-error-smoke-test" || std::string(argv[1])=="--grid-narrow-smoke-test");
+        const bool per_camera_smoke=argc==2 && (std::string(argv[1])=="--per-camera-smoke-test" || std::string(argv[1])=="--per-camera-webcam-smoke-test");
+        const bool per_camera_webcam=per_camera_smoke && std::string(argv[1])=="--per-camera-webcam-smoke-test";
+        int workspace_phase=0;bool workspace_smoke_saved=false;
+        std::array<std::uint64_t,2> workspace_settle{};
+        std::array<std::shared_ptr<const workbench::Frame>,2> workspace_references{};
         const bool grid_error=grid_smoke && std::string(argv[1])=="--grid-error-smoke-test";
         const bool grid_webcam=grid_smoke && std::string(argv[1])=="--grid-webcam-smoke-test";
         const bool grid_narrow=grid_smoke && std::string(argv[1])=="--grid-narrow-smoke-test";
@@ -124,13 +130,13 @@ int main(int argc, char** argv) {
         bool grid_smoke_saved=false, narrow_layout_seen=false;
         std::uint64_t grid_peer_count=0;
         std::array<std::uint64_t,2> grid_presented{};
-        workbench::ControlPanel control_panel;
+        std::array<workbench::ControlPanel,workbench::CaptureGroup::capacity> control_panels;
+        std::array<workbench::CameraWorkspace,workbench::CaptureGroup::capacity> workspaces;
         workbench::CaptureGroup captures;
         std::size_t focus=0, requested_focus=0;
-        std::uint64_t detail_context=0, configured_generation=0;
+        std::uint64_t configured_generation=0;
         bool two_synthetic=false;
         std::uint64_t grid_generation=0;
-        workbench::AnalysisSession analyzer;
         int selection = 0, camera_index = 0, scene = 0;
 #ifdef _WIN32
         workbench::CameraSelection cameras;
@@ -142,19 +148,13 @@ int main(int argc, char** argv) {
         char device_path[512]{};
 #endif
         float sigma = 8;
-        bool software_wb=false;
         std::shared_ptr<const workbench::AnalysisResult> wb_uploaded;
         int control_smoke_phase=0;double smoke_target=128;bool control_smoke_saved=false;
         char output[1024] = "captures";
         std::future<std::filesystem::path> saving;
-        std::string save_message;
-        std::shared_ptr<const workbench::Frame> displayed, reference, uploaded, reference_uploaded;
-        workbench::AnalysisRequest last_request;
-        bool requested = false, closing = false, smoke_saved = false;
-        bool roi_enabled = false, static_confirmed = false, dragging = false;
-        int roi_values[4] = {0,0,640,480};
-        cv::Size last_size;
-        std::uint64_t last_run = 0, noise_token = 0;
+        std::string save_message, save_origin;
+        std::shared_ptr<const workbench::Frame> uploaded, reference_uploaded;
+        bool closing = false, smoke_saved = false, dragging=false;
         ImVec2 drag_start;
         int rendered_frames = 0, distinct_frames = 0;
         std::shared_ptr<const workbench::Frame> previous_smoke;
@@ -162,12 +162,11 @@ int main(int argc, char** argv) {
         if (smoke) {
             workbench::SourceConfig config;
             config.scene = workbench::SyntheticScene::StaticNoise;
-            captures.configure({config}); configured_generation=captures.generation();captures.start(0); scene = 1; static_confirmed = true; noise_token = 1;
-            roi_enabled = true; roi_values[0]=32; roi_values[1]=32; roi_values[2]=128; roi_values[3]=128;
+            captures.configure({config}); configured_generation=captures.generation();captures.start(0); scene = 1;
         }
         if(controls_smoke) {
             workbench::SourceConfig config;config.scene=workbench::SyntheticScene::FocusChart;
-            captures.configure({config});configured_generation=captures.generation();captures.start(0);scene=2;static_confirmed=true;software_wb=true;
+            captures.configure({config});configured_generation=captures.generation();captures.start(0);scene=2;
         }
         if(grid_smoke) {
             workbench::SourceConfig a,b;b.scene=workbench::SyntheticScene::FocusChart;
@@ -185,6 +184,17 @@ int main(int argc, char** argv) {
             }else if(captures.start_all()!=2)throw std::runtime_error("Grid smoke start failed.");
             configured_generation=captures.generation();two_synthetic=!grid_webcam;
         }
+        if(per_camera_smoke) {
+            workbench::SourceConfig a,b;a.scene=b.scene=workbench::SyntheticScene::StaticNoise;
+            a.seed=111;b.seed=222;b.noise_sigma=4;
+            if(per_camera_webcam) {
+                const auto catalog=workbench::enumerate_cameras();
+                if(!catalog.complete || catalog.devices.empty() || !workbench::selectable_camera(catalog,catalog.devices.front()))throw std::runtime_error("Per-camera hardware smoke requires a selectable Windows webcam.");
+                a.kind=workbench::SourceKind::Webcam;a.camera_index=catalog.devices.front().index;a.expected_device_identity=catalog.devices.front().identity;
+            }
+            if(!captures.configure({a,b}) || captures.start_all()!=2)throw std::runtime_error("Per-camera smoke setup failed.");
+            configured_generation=captures.generation();two_synthetic=!per_camera_webcam;
+        }
         while (true) {
             glfwPollEvents();
 #ifdef _WIN32
@@ -196,11 +206,20 @@ int main(int argc, char** argv) {
 #endif
             if(requested_focus>=captures.size())requested_focus=0;
             if(focus!=requested_focus || configured_generation!=captures.generation()) {
-                focus=requested_focus;configured_generation=captures.generation();++detail_context;
-                displayed.reset();reference.reset();uploaded.reset();reference_uploaded.reset();wb_uploaded.reset();
-                last_request={};requested=false;roi_enabled=false;dragging=false;static_confirmed=false;software_wb=false;
-                noise_token=0;last_size={};last_run=0;control_panel={};
+                focus=requested_focus;configured_generation=captures.generation();
+                uploaded.reset();reference_uploaded.reset();wb_uploaded.reset();dragging=false;
             }
+            for(std::size_t slot=0;slot<workspaces.size();++slot) {
+                if(slot<captures.size()) {
+                    if(workspaces[slot].bind(captures.source(slot),captures.session(slot).session_id(),captures.generation()))control_panels[slot]={};
+                }else if(workspaces[slot].generation()) {workspaces[slot].clear();control_panels[slot]={};}
+            }
+            auto& workspace=workspaces[focus];
+            auto& control_panel=control_panels[focus];
+            auto& roi_enabled=workspace.settings.roi_enabled;
+            auto& roi_values=workspace.settings.roi;
+            auto& static_confirmed=workspace.settings.static_scene_confirmed;
+            auto& software_wb=workspace.settings.software_white_balance;
             auto& capture=captures.session(focus);
             auto status = capture.status();
             const bool active = status.state == workbench::CaptureState::Starting ||
@@ -208,7 +227,7 @@ int main(int argc, char** argv) {
             const bool any_active=captures.any_active();
             if (glfwWindowShouldClose(desktop.window) && !closing) { closing=true; captures.request_stop_all(); }
             if (saving.valid() && saving.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-                try { save_message = "Saved: " + saving.get().u8string(); }
+                try { save_message = "Saved " + save_origin + ": " + saving.get().u8string(); }
                 catch (const std::exception& e) { save_message = std::string("Save failed: ") + e.what(); }
             }
             if (closing && !any_active && !saving.valid()
@@ -224,23 +243,28 @@ int main(int argc, char** argv) {
             const bool window_visible=!glfwGetWindowAttrib(desktop.window, GLFW_ICONIFIED) && !closing;
             bool grid_acquired=false;
             if (window_visible) {
-                if(grid_view) {
-                    grid_acquired=true;
-                    for(std::size_t slot=0;slot<grid_frames.size();++slot) {
-                        grid_frames[slot]=slot<captures.size()?captures.session(slot).acquire_display_frame():nullptr;
-                        if(!grid_frames[slot])grid_uploaded[slot].reset();
-                        else if(grid_frames[slot]!=grid_uploaded[slot]) {
-                            grid_textures[slot].upload(grid_frames[slot]->rgb);grid_uploaded[slot]=grid_frames[slot];
-                        }
+                grid_acquired=grid_view;
+                for(std::size_t slot=0;slot<grid_frames.size();++slot) {
+                    grid_frames[slot]=slot<captures.size()?captures.session(slot).acquire_display_frame():nullptr;
+                    if(slot<captures.size()) {
+                        auto observed=captures.session(slot).status();observed.latest=grid_frames[slot];
+                        workspaces[slot].observe(observed);
                     }
-                    displayed=grid_frames[focus];
-                }else displayed = capture.acquire_display_frame();
+                    if(!grid_frames[slot])grid_uploaded[slot].reset();
+                    else if(grid_view && grid_frames[slot]!=grid_uploaded[slot]) {
+                        grid_textures[slot].upload(grid_frames[slot]->rgb);grid_uploaded[slot]=grid_frames[slot];
+                    }
+                }
             }
-            if (displayed && (displayed->bgr.size()!=last_size || displayed->run_id!=last_run)) {
-                if (!smoke) { roi_values[0]=roi_values[1]=0; roi_values[2]=displayed->bgr.cols; roi_values[3]=displayed->bgr.rows; }
-                last_size=displayed->bgr.size(); last_run=displayed->run_id;
+            const auto displayed=workspace.frame();
+            const auto reference=workspace.reference();
+            const auto detail_context=workspace.context_id();
+            if(smoke && displayed) {
+                static_confirmed=true;roi_enabled=true;roi_values={32,32,128,128};
+                if(!workspace.noise_request())workspace.begin_noise();
             }
-            auto analysis_status = analyzer.status();
+            if(controls_smoke) {static_confirmed=true;software_wb=true;}
+            auto analysis_status = workspace.status();
             auto analysis = analysis_status.latest;
             if (analysis && (!displayed || analysis->request.frame->run_id != displayed->run_id || analysis->request.context_id!=detail_context)) analysis.reset();
             auto shown = analysis ? analysis->request.frame : nullptr;
@@ -262,7 +286,7 @@ int main(int argc, char** argv) {
             std::array<std::shared_ptr<const workbench::Frame>,workbench::CaptureGroup::capacity> submitted_frames{};
             if(any_active)ImGui::TextDisabled("Sources locked while capturing. Stop All to change selection.");
             ImGui::BeginDisabled(closing);
-            if(!any_active && !grid_smoke) {
+            if(!any_active && !grid_smoke && !per_camera_smoke) {
             ImGui::SetNextItemWidth(ImGui::GetFontSize()*18);
 #ifdef __linux__
             const char* sources[]={"Synthetic","Webcam / V4L2"};
@@ -396,7 +420,7 @@ int main(int argc, char** argv) {
                 if(!slot_status.error.empty())ImGui::TextWrapped("Slot %zu error: %s",slot+1,slot_status.error.c_str());
                 ImGui::PopID();
             }
-            if(!grid_view)ImGui::Text("Details: slot %zu. Switching resets ROI/reference/WB/noise; background capture continues.",focus+1);
+            if(!grid_view)ImGui::Text("Details: slot %zu. Analysis, reference and controls belong to this camera; background analysis continues.",focus+1);
             if (closing) ImGui::TextUnformatted("Closing: waiting for all capture workers, discovery and pending save...");
             bool image_submitted=false;
             if(!grid_view) {
@@ -417,7 +441,8 @@ int main(int argc, char** argv) {
             if (ImGui::Button("Export PNG + metrics JSON")) {
                 auto result=analysis; auto directory=std::filesystem::u8path(output);
                 saving=std::async(std::launch::async,[result,directory]{ return workbench::save_analysis(*result,directory); });
-                save_message="Saving analyzed frame, reference, histogram and metrics...";
+                save_origin="slot " + std::to_string(focus+1) + " run " + std::to_string(result->request.frame->run_id);
+                save_message="Saving " + save_origin + " analyzed frame, reference and metrics...";
             }
             ImGui::EndDisabled();
             if (!save_message.empty()) ImGui::TextWrapped("%s",save_message.c_str());
@@ -425,7 +450,7 @@ int main(int argc, char** argv) {
             const float left_width=std::min(ImGui::GetFontSize()*30,ImGui::GetContentRegionAvail().x*.43f);
             ImGui::BeginChild("Measurements",ImVec2(left_width,0),ImGuiChildFlags_Borders);
             ImGui::BeginDisabled(requested_focus!=focus || configured_generation!=captures.generation());
-            control_panel.draw(capture,status,static_confirmed,closing);
+            control_panel.draw(capture,status,static_confirmed,closing,[&](workbench::ControlCommand command){return workspace.submit_control(capture,command);});
             ImGui::EndDisabled();
             ImGui::Separator();
             ImGui::Checkbox("Software WB / gray-world (post-capture)",&software_wb);
@@ -440,7 +465,7 @@ int main(int argc, char** argv) {
             ImGui::BeginDisabled(!displayed || closing);
             ImGui::Checkbox("Use ROI",&roi_enabled);
             if (roi_enabled) {
-                ImGui::SetNextItemWidth(-1); ImGui::InputInt4("##roi",roi_values);
+                ImGui::SetNextItemWidth(-1); ImGui::InputInt4("##roi",roi_values.data());
                 ImGui::TextDisabled("x / y / width / height (pixels)");
             }
             if (displayed) {
@@ -450,9 +475,9 @@ int main(int argc, char** argv) {
                 roi_values[3]=std::clamp(roi_values[3],1,displayed->bgr.rows-roi_values[1]);
             }
             ImGui::BeginDisabled(!shown);
-            if (ImGui::Button("Keep as before")) reference=shown;
+            if (ImGui::Button("Keep as before")) workspace.keep_reference(shown);
             ImGui::EndDisabled();
-            ImGui::SameLine(); if (ImGui::Button("Clear before")) reference.reset();
+            ImGui::SameLine(); if (ImGui::Button("Clear before")) workspace.clear_reference();
             ImGui::EndDisabled();
             ImGui::TextWrapped("Drag on Current preview to select ROI. Changes also work on the last stopped frame.");
             const std::optional<cv::Rect> desired_roi=roi_enabled ? std::optional<cv::Rect>(cv::Rect(roi_values[0],roi_values[1],roi_values[2],roi_values[3])) : std::nullopt;
@@ -483,10 +508,11 @@ int main(int argc, char** argv) {
                 if (!analysis->reference_error.empty()) ImGui::TextWrapped("Before analysis: %s",analysis->reference_error.c_str());
             }
             ImGui::Separator(); ImGui::TextUnformatted("Controlled temporal variation");
+            if(!workspace.notice().empty())ImGui::TextWrapped("%s",workspace.notice().c_str());
             ImGui::Checkbox("Scene and camera settings held fixed",&static_confirmed);
             const bool moving=shown && shown->source.kind==workbench::SourceKind::Synthetic && shown->source.scene==workbench::SyntheticScene::MovingBars;
             ImGui::BeginDisabled(!active || !shown || !static_confirmed || moving || closing || (status.controls && status.controls->experiment.active));
-            if (ImGui::Button("Measure 32 observed frames")) ++noise_token;
+            if (ImGui::Button("Measure 32 observed frames")) workspace.begin_noise();
             ImGui::EndDisabled();
             if (moving) ImGui::TextWrapped("Use the static synthetic scene for a controlled noise experiment.");
             if (analysis) {
@@ -571,7 +597,7 @@ int main(int argc, char** argv) {
                 const int columns=captures.size()>1 && available>=ImGui::GetFontSize()*56?2:1;
                 if(grid_narrow && columns==1 && captures.size()==2)narrow_layout_seen=true;
                 const int rows=std::max(1,(static_cast<int>(captures.size())+columns-1)/columns);
-                const float card_height=std::max(ImGui::GetFontSize()*18,(ImGui::GetContentRegionAvail().y-ImGui::GetStyle().ItemSpacing.y*(rows-1))/rows);
+                const float card_height=std::max(ImGui::GetFontSize()*26,(ImGui::GetContentRegionAvail().y-ImGui::GetStyle().ItemSpacing.y*(rows-1))/rows);
                 if(captures.size()==0)ImGui::TextWrapped("Select at least one identified camera, or use Synthetic for a camera-free preview.");
                 else if(ImGui::BeginTable("Streams",columns,ImGuiTableFlags_SizingStretchSame)) {
                     for(std::size_t slot=0;slot<captures.size();++slot) {
@@ -592,6 +618,12 @@ int main(int argc, char** argv) {
                         if(current.stats.display_submitted)ImGui::TextWrapped("Last CPU display submission %.2f ms",current.stats.display_latency_ms);
                         else ImGui::TextDisabled("CPU display timing: no submitted frame");
                         if(!current.error.empty())ImGui::TextWrapped("Error: %s",current.error.c_str());
+                        const auto measured=workspaces[slot].status().latest;
+                        if(measured && measured->metrics) {
+                            ImGui::TextWrapped("Analysis frame %llu: mean %.1f DN | sharpness %.1f | noise %d/32%s",static_cast<unsigned long long>(measured->request.frame->id),measured->metrics->mean,measured->metrics->laplacian_variance,
+                                measured->noise.samples,measured->noise.complete?" complete":"");
+                            if(!measured->error.empty())ImGui::TextWrapped("Analysis error: %s",measured->error.c_str());
+                        }else ImGui::TextDisabled("Analysis: waiting for this camera");
                         ImGui::BeginDisabled(closing || preparing || !captures.error().empty() || workbench::capture_active(current.state));
                         if(ImGui::Button("Start"))captures.start(slot);
                         ImGui::EndDisabled();ImGui::SameLine();
@@ -626,15 +658,8 @@ int main(int argc, char** argv) {
                 }
                 ImGui::EndChild();
             }
-            if (displayed && window_visible) {
-                workbench::AnalysisRequest request{displayed,reference,{},noise_token,static_confirmed,software_wb,status.controls};
-                request.context_id=detail_context;
-                if (roi_enabled) request.roi=cv::Rect(roi_values[0],roi_values[1],roi_values[2],roi_values[3]);
-                if (!requested || request.frame!=last_request.frame || request.reference!=last_request.reference || request.roi!=last_request.roi ||
-                    request.noise_request!=last_request.noise_request || request.static_scene_confirmed!=last_request.static_scene_confirmed || request.software_white_balance!=last_request.software_white_balance || request.session_controls!=last_request.session_controls) {
-                    analyzer.submit(request); last_request=std::move(request); requested=true;
-                }
-            }
+            if(window_visible && configured_generation==captures.generation())
+                for(std::size_t slot=0;slot<captures.size();++slot)workspaces[slot].submit();
             ImGui::End(); ImGui::Render();
             int width=0,height=0; glfwGetFramebufferSize(desktop.window,&width,&height);
             glViewport(0,0,width,height); glClearColor(.04f,.05f,.07f,1); glClear(GL_COLOR_BUFFER_BIT);
@@ -643,6 +668,51 @@ int main(int argc, char** argv) {
             if(window_visible && width>0 && height>0)for(std::size_t slot=0;slot<captures.size();++slot)
                 if(submitted_frames[slot])captures.session(slot).record_display_submission(submitted_frames[slot]);
             glfwSwapBuffers(desktop.window);
+            if(per_camera_smoke) {
+                const auto a=captures.session(0).status(),b=captures.session(1).status();
+                const auto x=workspaces[0].status().latest,y=workspaces[1].status().latest;
+                if(!a.error.empty() || !b.error.empty())throw std::runtime_error("Per-camera smoke capture error.");
+                if(workspace_phase==0 && x && y && a.state==workbench::CaptureState::Running && b.state==workbench::CaptureState::Running) {
+                    workbench::ControlCommand command;command.request={workbench::ControlId::Exposure,-5,false};
+                    if(workspaces[0].submit_control(captures.session(1),command))throw std::runtime_error("Cross-camera control was accepted.");
+                    if(!per_camera_webcam && !workspaces[0].submit_control(captures.session(0),command))throw std::runtime_error("First simulated control failed.");
+                    command.request.value=-4.5;
+                    if(!workspaces[1].submit_control(captures.session(1),command))throw std::runtime_error("Second simulated control failed.");
+                    workspace_phase=1;
+                }else if(workspace_phase==1 && x && y && a.controls && b.controls &&
+                    (per_camera_webcam || a.controls->values[0].reported==-5) && b.controls->values[0].reported==-4.5) {
+                    workspace_settle={a.stats.captured,b.stats.captured};workspace_phase=2;
+                }else if(workspace_phase==2 && x && y && a.stats.captured>workspace_settle[0]+12 && b.stats.captured>workspace_settle[1]+12) {
+                    workspaces[0].settings.roi_enabled=workspaces[1].settings.roi_enabled=true;
+                    workspaces[0].settings.roi={16,16,96,64};workspaces[1].settings.roi={32,24,120,80};
+                    workspaces[0].settings.software_white_balance=true;workspaces[1].settings.software_white_balance=false;
+                    workspace_references={x->request.frame,y->request.frame};
+                    if(!workspaces[0].keep_reference(workspace_references[0]) || !workspaces[1].keep_reference(workspace_references[1]) ||
+                        workspaces[0].keep_reference(workspace_references[1]))throw std::runtime_error("Reference isolation failed.");
+                    workspaces[0].settings.static_scene_confirmed=!per_camera_webcam;workspaces[1].settings.static_scene_confirmed=true;
+                    if((!per_camera_webcam && !workspaces[0].begin_noise()) || !workspaces[1].begin_noise())throw std::runtime_error("Per-camera noise start failed.");
+                    requested_focus=1;grid_view=false;workspace_phase=3;
+                }else if(workspace_phase==3 && x && y && y->noise.complete && (per_camera_webcam || x->noise.complete)) {
+                    if(x->metrics->roi!=cv::Rect(16,16,96,64) || y->metrics->roi!=cv::Rect(32,24,120,80) ||
+                        !x->white_balance || y->white_balance || !x->reference_metrics || !y->reference_metrics ||
+                        x->request.frame->session_id!=captures.session(0).session_id() || y->request.frame->session_id!=captures.session(1).session_id())
+                        throw std::runtime_error("Per-camera ROI/WB/noise ownership failed.");
+                    const auto directory=per_camera_webcam?"captures/per-camera-webcam-smoke":"captures/per-camera-smoke";
+                    workbench::save_analysis(*x,std::filesystem::path(directory)/"slot-1");workbench::save_analysis(*y,std::filesystem::path(directory)/"slot-2");
+                    requested_focus=0;workspace_phase=4;
+                }else if(workspace_phase==4 && focus==0 && x && y) {
+                    if(!workspaces[0].settings.roi_enabled || !workspaces[0].settings.software_white_balance || workspaces[0].reference()!=workspace_references[0] ||
+                        workspaces[1].reference()!=workspace_references[1])throw std::runtime_error("Inspect switch lost camera settings.");
+                    captures.session(0).request_stop();workspace_phase=5;
+                }else if(workspace_phase==5 && !workbench::capture_active(a.state)) {
+                    if(!captures.start(0))throw std::runtime_error("Per-camera restart failed.");workspace_phase=6;
+                }else if(workspace_phase==6 && x && y && x->request.frame->run_id==2) {
+                    if(workspaces[0].settings.static_scene_confirmed || x->noise.complete || !y->noise.complete ||
+                        workspaces[0].reference()!=workspace_references[0] || b.run_id!=1)throw std::runtime_error("Restart leaked or reset peer state.");
+                    workspace_smoke_saved=true;captures.request_stop_all();workspace_phase=7;
+                }else if(workspace_phase==7 && !captures.any_active())glfwSetWindowShouldClose(desktop.window,GLFW_TRUE);
+                if(workbench::Clock::now()-launched>std::chrono::seconds(25))throw std::runtime_error("Per-camera GUI smoke timeout.");
+            }
             if(grid_smoke) {
                 const auto a=captures.session(0).status(),b=captures.session(1).status();
                 if((!a.error.empty() && !(grid_error && grid_phase<2)) || !b.error.empty())throw std::runtime_error("Grid smoke capture error.");
@@ -696,7 +766,7 @@ int main(int argc, char** argv) {
                     if (previous_smoke && shown->captured_at<=previous_smoke->captured_at) throw std::runtime_error("GUI smoke timestamp failure.");
                     previous_smoke=shown; ++distinct_frames;
                 }
-                if (analysis && analysis->metrics && !reference) reference=analysis->request.frame;
+                if (analysis && analysis->metrics && !reference) workspace.keep_reference(analysis->request.frame);
                 if (analysis && analysis->noise.complete && analysis->reference_metrics && !smoke_saved) {
                     if (analysis->metrics->roi!=cv::Rect(32,32,128,128) || std::abs(analysis->noise.rms_dn-8)>1)
                         throw std::runtime_error("GUI smoke ROI/noise metric failure.");
@@ -707,6 +777,11 @@ int main(int argc, char** argv) {
             }
         }
         captures.stop_all();
+        if(per_camera_smoke) {
+            if(!workspace_smoke_saved || workspace_phase!=7)throw std::runtime_error("Per-camera smoke incomplete.");
+            std::cout<<"Per-camera GUI smoke passed: "<<(per_camera_webcam?"one real webcam + synthetic peer; real controls/noise skipped":"two synthetic cameras; 32/32 noise each")
+                <<", independent ROI/reference/WB, owned controls, Inspect persistence, isolated restart, exports and clean shutdown. Two real cameras unverified.\n";
+        }
         if(grid_smoke) {
             if(!grid_smoke_saved || grid_phase!=4 || (grid_narrow && !narrow_layout_seen))throw std::runtime_error("Grid smoke incomplete.");
             std::cout<<"Grid GUI smoke passed: "<<(grid_webcam?"one real webcam + synthetic peer":"two synthetic sources")

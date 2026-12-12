@@ -28,7 +28,7 @@ void metrics_json(std::ostream& out, const std::optional<ImageMetrics>& metrics)
 }
 void identity_json(std::ostream& out, const Frame& frame) {
     const bool synthetic=frame.source.kind==SourceKind::Synthetic;
-    out << "{\"run_id\":" << frame.run_id << ",\"frame_id\":" << frame.id
+    out << "{\"capture_session_id\":" << frame.session_id << ",\"run_id\":" << frame.run_id << ",\"frame_id\":" << frame.id
         << ",\"source\":\"" << (synthetic ? "synthetic" : "webcam")
         << "\",\"camera_index\":" << frame.source.camera_index << ",\"device_path\":";
     if(!synthetic && !frame.source.device_path.empty())json_string(out,frame.source.device_path);else out<<"null";

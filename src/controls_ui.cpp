@@ -4,13 +4,13 @@
 #include <array>
 #include <cfloat>
 namespace workbench {
-void ControlPanel::draw(CaptureSession& capture,const CaptureStatus& status,bool& scene_confirmed,bool closing) {
+void ControlPanel::draw(CaptureSession& capture,const CaptureStatus& status,bool& scene_confirmed,bool closing,const std::function<bool(ControlCommand)>& dispatch) {
     if(!ImGui::CollapsingHeader("Camera controls and basic 3A"))return;
     if(!status.controls || !status.controls->initialized){ImGui::TextWrapped("Start capture to discover controls. Synthetic controls are simulations.");return;}
     const auto& s=*status.controls;
     if(run_!=status.run_id){run_=status.run_id;for(std::size_t i=0;i<control_count;++i){requested_[i]=s.values[i].reported.value_or(s.values[i].minimum);automatic_[i]=s.values[i].reported_auto.value_or(false);}}
     const bool running=status.state==CaptureState::Running && !closing;
-    auto send=[&](ControlCommand command){message_=capture.submit_control(command)?"Request queued on capture worker.":"Request not queued: capture not Running, invalid input, or eight-command queue full.";};
+    auto send=[&](ControlCommand command){message_=(dispatch?dispatch(command):capture.submit_control(command))?"Request queued on capture worker.":"Request not queued: wrong camera, capture not Running, invalid input, or eight-command queue full.";};
     ImGui::TextWrapped("%s",s.backend.c_str());
     if(ImGui::TreeNode("Device identity / control evidence")){ImGui::TextWrapped("%s",s.device_identity.c_str());ImGui::TreePop();}
     ImGui::TextColored(ImVec4(1,.7f,.2f,1),"Physical behavior: NOT VERIFIED");

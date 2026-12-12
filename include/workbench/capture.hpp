@@ -37,6 +37,7 @@ struct Frame {
     Clock::time_point enqueued_at;
     Clock::time_point processing_started_at;
     Clock::time_point processed_at;
+    std::uint64_t session_id = 0; // Process-local application owner, not physical device identity.
     std::shared_ptr<const ControlState> controls;
     bool measure_control_feedback = false;
     std::optional<ControlFeedback> control_feedback;
@@ -73,6 +74,7 @@ struct CaptureStatus {
     std::uint64_t run_id = 0;
     PipelineStats stats;
     std::shared_ptr<const ControlState> controls;
+    std::uint64_t session_id = 0;
 };
 class CaptureSession {
 public:
@@ -80,7 +82,8 @@ public:
     // Optional processing override supports hardware-free scheduling/failure tests.
     // Must return owned packed RGB8 of input size, not mutate input, and eventually return.
     using Processor = std::function<cv::Mat(const cv::Mat&)>;
-    CaptureSession() = default;
+    CaptureSession();
+    std::uint64_t session_id() const {return session_id_;}
     ~CaptureSession();
     CaptureSession(const CaptureSession&) = delete;
     CaptureSession& operator=(const CaptureSession&) = delete;
@@ -94,6 +97,7 @@ public:
     std::shared_ptr<const Frame> acquire_display_frame();
     void record_display_submission(const std::shared_ptr<const Frame>& frame);
 private:
+    const std::uint64_t session_id_;
     void run(SourceConfig config, std::unique_ptr<CaptureSource> source, Processor processor) noexcept;
     void process(Processor processor) noexcept;
     void fail(const std::string& error);
