@@ -5,6 +5,7 @@
 #include "workbench/controls_ui.hpp"
 #include "workbench/camera_devices.hpp"
 #include "workbench/capture_group.hpp"
+#include "workbench/diagnostics.hpp"
 #include <array>
 #include <cmath>
 #include <cfloat>
@@ -109,13 +110,26 @@ int main(int argc, char** argv) {
         cv::setNumThreads(1); // Configure process-wide OpenCV operations before workers.
         const bool controls_smoke=argc==2 && std::string(argv[1])=="--controls-smoke-test";
         const bool smoke = argc == 2 && std::string(argv[1]) == "--smoke-test";
+        const bool grid_smoke=argc==2 && (std::string(argv[1])=="--grid-smoke-test" || std::string(argv[1])=="--grid-webcam-smoke-test" || std::string(argv[1])=="--grid-error-smoke-test" || std::string(argv[1])=="--grid-narrow-smoke-test");
+        const bool grid_error=grid_smoke && std::string(argv[1])=="--grid-error-smoke-test";
+        const bool grid_webcam=grid_smoke && std::string(argv[1])=="--grid-webcam-smoke-test";
+        const bool grid_narrow=grid_smoke && std::string(argv[1])=="--grid-narrow-smoke-test";
         Desktop desktop; desktop.initialize();
+        if(grid_narrow)glfwSetWindowSize(desktop.window,820,1000);
         Texture texture, reference_texture, wb_texture;
+        std::array<Texture,workbench::CaptureGroup::capacity> grid_textures;
+        std::array<std::shared_ptr<const workbench::Frame>,workbench::CaptureGroup::capacity> grid_frames{},grid_uploaded{};
+        bool grid_view=!smoke && !controls_smoke;
+        int grid_phase=0;
+        bool grid_smoke_saved=false, narrow_layout_seen=false;
+        std::uint64_t grid_peer_count=0;
+        std::array<std::uint64_t,2> grid_presented{};
         workbench::ControlPanel control_panel;
         workbench::CaptureGroup captures;
         std::size_t focus=0, requested_focus=0;
         std::uint64_t detail_context=0, configured_generation=0;
         bool two_synthetic=false;
+        std::uint64_t grid_generation=0;
         workbench::AnalysisSession analyzer;
         int selection = 0, camera_index = 0, scene = 0;
 #ifdef _WIN32
@@ -155,6 +169,22 @@ int main(int argc, char** argv) {
             workbench::SourceConfig config;config.scene=workbench::SyntheticScene::FocusChart;
             captures.configure({config});configured_generation=captures.generation();captures.start(0);scene=2;static_confirmed=true;software_wb=true;
         }
+        if(grid_smoke) {
+            workbench::SourceConfig a,b;b.scene=workbench::SyntheticScene::FocusChart;
+            if(grid_webcam) {
+                const auto catalog=workbench::enumerate_cameras();
+                if(!catalog.complete || catalog.devices.empty() || !workbench::selectable_camera(catalog,catalog.devices.front()))
+                    throw std::runtime_error("Grid webcam smoke requires a selectable Windows camera.");
+                a.kind=workbench::SourceKind::Webcam;a.camera_index=catalog.devices.front().index;
+                a.expected_device_identity=catalog.devices.front().identity;
+            }
+            if(!captures.configure({a,b}))throw std::runtime_error("Grid smoke setup failed.");
+            if(grid_error) {
+                workbench::DiagnosticConfig fault;fault.source=a;fault.faults.error_at=10;
+                if(!captures.start(0,workbench::make_diagnostic_source(fault,true)) || !captures.start(1))throw std::runtime_error("Grid fault smoke setup failed.");
+            }else if(captures.start_all()!=2)throw std::runtime_error("Grid smoke start failed.");
+            configured_generation=captures.generation();two_synthetic=!grid_webcam;
+        }
         while (true) {
             glfwPollEvents();
 #ifdef _WIN32
@@ -186,8 +216,26 @@ int main(int argc, char** argv) {
                 && !discovery.busy()
 #endif
                 ) break;
-            if (!glfwGetWindowAttrib(desktop.window, GLFW_ICONIFIED) && !closing)
-                displayed = capture.acquire_display_frame();
+            if(grid_generation!=captures.generation()) {
+                grid_generation=captures.generation();
+                for(auto& frame:grid_frames)frame.reset();
+                for(auto& frame:grid_uploaded)frame.reset();
+            }
+            const bool window_visible=!glfwGetWindowAttrib(desktop.window, GLFW_ICONIFIED) && !closing;
+            bool grid_acquired=false;
+            if (window_visible) {
+                if(grid_view) {
+                    grid_acquired=true;
+                    for(std::size_t slot=0;slot<grid_frames.size();++slot) {
+                        grid_frames[slot]=slot<captures.size()?captures.session(slot).acquire_display_frame():nullptr;
+                        if(!grid_frames[slot])grid_uploaded[slot].reset();
+                        else if(grid_frames[slot]!=grid_uploaded[slot]) {
+                            grid_textures[slot].upload(grid_frames[slot]->rgb);grid_uploaded[slot]=grid_frames[slot];
+                        }
+                    }
+                    displayed=grid_frames[focus];
+                }else displayed = capture.acquire_display_frame();
+            }
             if (displayed && (displayed->bgr.size()!=last_size || displayed->run_id!=last_run)) {
                 if (!smoke) { roi_values[0]=roi_values[1]=0; roi_values[2]=displayed->bgr.cols; roi_values[3]=displayed->bgr.rows; }
                 last_size=displayed->bgr.size(); last_run=displayed->run_id;
@@ -209,8 +257,12 @@ int main(int argc, char** argv) {
             ImGui::SetNextWindowPos(viewport->WorkPos); ImGui::SetNextWindowSize(viewport->WorkSize);
             ImGui::Begin("Workbench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
             ImGui::TextColored(ImVec4(.3f,.8f,.9f,1),"CAMERA LAB / CONCURRENT CAPTURE");
-            ImGui::TextDisabled("Two independent capture slots; inspect one stream at a time (grid preview is MC3)");
-            ImGui::BeginDisabled(any_active || closing);
+            ImGui::TextDisabled("Grid preview and per-source diagnostics; select Details for image analysis");
+            if(grid_error)ImGui::TextWrapped("TEST MODE: INJECTED synthetic read fault in slot 1, first run only. No physical fault.");
+            std::array<std::shared_ptr<const workbench::Frame>,workbench::CaptureGroup::capacity> submitted_frames{};
+            if(any_active)ImGui::TextDisabled("Sources locked while capturing. Stop All to change selection.");
+            ImGui::BeginDisabled(closing);
+            if(!any_active && !grid_smoke) {
             ImGui::SetNextItemWidth(ImGui::GetFontSize()*18);
 #ifdef __linux__
             const char* sources[]={"Synthetic","Webcam / V4L2"};
@@ -305,6 +357,7 @@ int main(int argc, char** argv) {
                 }
                 captures.configure(std::move(sources_to_prepare));
             }
+            }
             ImGui::EndDisabled();
             if(!captures.error().empty())ImGui::TextWrapped("Capture setup: %s",captures.error().c_str());
             const bool preparing=
@@ -319,7 +372,11 @@ int main(int argc, char** argv) {
             ImGui::BeginDisabled(closing || !any_active);
             if(ImGui::Button("Stop All"))captures.request_stop_all();
             ImGui::EndDisabled();
-            for(std::size_t slot=0;slot<captures.size();++slot) {
+            ImGui::SameLine();
+            if(ImGui::RadioButton("Grid",grid_view))grid_view=true;
+            ImGui::SameLine();
+            if(ImGui::RadioButton("Details",!grid_view))grid_view=false;
+            if(!grid_view)for(std::size_t slot=0;slot<captures.size();++slot) {
                 ImGui::PushID(static_cast<int>(slot));
                 const auto slot_status=captures.session(slot).status();const auto& source=captures.source(slot);
                 ImGui::BeginDisabled(closing);
@@ -339,8 +396,10 @@ int main(int argc, char** argv) {
                 if(!slot_status.error.empty())ImGui::TextWrapped("Slot %zu error: %s",slot+1,slot_status.error.c_str());
                 ImGui::PopID();
             }
-            ImGui::Text("Details: slot %zu. Switching resets ROI/reference/WB/noise settings; background capture continues.",focus+1);
+            if(!grid_view)ImGui::Text("Details: slot %zu. Switching resets ROI/reference/WB/noise; background capture continues.",focus+1);
             if (closing) ImGui::TextUnformatted("Closing: waiting for all capture workers, discovery and pending save...");
+            bool image_submitted=false;
+            if(!grid_view) {
             if (ImGui::CollapsingHeader("Pipeline diagnostics")) {
                 const auto& s=status.stats;
                 ImGui::Text("Queue %zu/%zu (peak %zu) | captured %llu / processed %llu",s.queue_depth,workbench::CaptureSession::queue_capacity,s.queue_high_water,
@@ -440,7 +499,6 @@ int main(int argc, char** argv) {
             ImGui::TextWrapped("Gray code values are not linear luminance. Laplacian variance is affected by scene detail and noise; it is not a complete quality score.");
             ImGui::EndChild(); ImGui::SameLine();
             ImGui::BeginChild("Preview",ImVec2(0,0),ImGuiChildFlags_Borders);
-            bool image_submitted=false;
             auto draw_image=[&](const std::shared_ptr<const workbench::Frame>& frame, Texture& tex, ImVec2 space, bool selectable, const std::optional<workbench::ImageMetrics>& measured) {
                 if (!frame) { ImGui::TextDisabled("No frame"); return; }
                 const float scale=std::min(space.x/frame->bgr.cols,space.y/frame->bgr.rows);
@@ -477,9 +535,10 @@ int main(int argc, char** argv) {
                 ImGui::Text("%s | %d x %d | frame %llu%s",shown->source.kind==workbench::SourceKind::Synthetic ? "SYNTHETIC" : "WEBCAM",shown->bgr.cols,shown->bgr.rows,
                     static_cast<unsigned long long>(shown->id),active ? "" : " / last frame");
                 if (shown->source.kind==workbench::SourceKind::Synthetic) {
+                    const char* faults=grid_error && focus==0 && shown->run_id==1 ? "INJECTED synthetic read error at attempt 10" : "none";
                     if (shown->source.scene==workbench::SyntheticScene::StaticNoise)
-                        ImGui::TextWrapped("Static gray, simulated sigma %.1f DN / seed %llu. Injected faults: none.",shown->source.noise_sigma,static_cast<unsigned long long>(shown->source.seed));
-                    else ImGui::TextWrapped("%s. Injected faults: none.",workbench::synthetic_scene_name(shown->source.scene));
+                        ImGui::TextWrapped("Static gray, simulated sigma %.1f DN / seed %llu. Injected faults: %s.",shown->source.noise_sigma,static_cast<unsigned long long>(shown->source.seed),faults);
+                    else ImGui::TextWrapped("%s. Injected faults: %s.",workbench::synthetic_scene_name(shown->source.scene),faults);
                 }
                 if (ImGui::BeginTabBar("Preview mode")) {
                     if (ImGui::BeginTabItem("Current")) { draw_image(shown,texture,ImGui::GetContentRegionAvail(),true,analysis->metrics); ImGui::EndTabItem(); }
@@ -505,7 +564,69 @@ int main(int argc, char** argv) {
                 }
             } else ImGui::TextWrapped(displayed ? "Analyzing the first frame..." : "Choose a source and Start capture. Synthetic input needs no hardware.");
             ImGui::EndChild();
-            if (displayed && !closing) {
+            }else {
+                ImGui::TextDisabled("Read-completion timestamps are not exposure sync. Application skips are not USB losses.");
+                ImGui::BeginChild("Camera grid",ImVec2(0,0),ImGuiChildFlags_None);
+                const float available=ImGui::GetContentRegionAvail().x;
+                const int columns=captures.size()>1 && available>=ImGui::GetFontSize()*56?2:1;
+                if(grid_narrow && columns==1 && captures.size()==2)narrow_layout_seen=true;
+                const int rows=std::max(1,(static_cast<int>(captures.size())+columns-1)/columns);
+                const float card_height=std::max(ImGui::GetFontSize()*18,(ImGui::GetContentRegionAvail().y-ImGui::GetStyle().ItemSpacing.y*(rows-1))/rows);
+                if(captures.size()==0)ImGui::TextWrapped("Select at least one identified camera, or use Synthetic for a camera-free preview.");
+                else if(ImGui::BeginTable("Streams",columns,ImGuiTableFlags_SizingStretchSame)) {
+                    for(std::size_t slot=0;slot<captures.size();++slot) {
+                        ImGui::TableNextColumn();ImGui::PushID(static_cast<int>(slot));
+                        ImGui::BeginChild("Camera card",ImVec2(0,card_height),ImGuiChildFlags_Borders);
+                        const auto current=captures.session(slot).status();const auto& source=captures.source(slot);
+                        ImGui::Text("Slot %zu / %s",slot+1,source.kind==workbench::SourceKind::Synthetic?"SYNTHETIC (simulation)":"WEBCAM");
+#ifdef _WIN32
+                        if(source.kind==workbench::SourceKind::Webcam)if(const auto* device=cameras.find(source.expected_device_identity))ImGui::TextWrapped("%s",device->name.c_str());
+#endif
+                        if(source.kind==workbench::SourceKind::Webcam)ImGui::Text("Camera index %d",source.camera_index);
+                        ImGui::TextWrapped("%s | %.1f fps | captured %llu / RGB %llu",workbench::state_name(current.state),current.fps,
+                            static_cast<unsigned long long>(current.stats.captured),static_cast<unsigned long long>(current.stats.processed));
+                        ImGui::TextWrapped("Queue %zu/%zu | processing drops %llu | consumer skips %llu",current.stats.queue_depth,workbench::CaptureSession::queue_capacity,
+                            static_cast<unsigned long long>(current.stats.processing_drops),static_cast<unsigned long long>(current.stats.display_drops));
+                        if(current.stats.processed)ImGui::TextWrapped("CPU ms: RGB %.2f | read-to-RGB %.2f",current.stats.processing_ms,current.stats.capture_to_processed_ms);
+                        else ImGui::TextDisabled("CPU timing: no processed frame");
+                        if(current.stats.display_submitted)ImGui::TextWrapped("Last CPU display submission %.2f ms",current.stats.display_latency_ms);
+                        else ImGui::TextDisabled("CPU display timing: no submitted frame");
+                        if(!current.error.empty())ImGui::TextWrapped("Error: %s",current.error.c_str());
+                        ImGui::BeginDisabled(closing || preparing || !captures.error().empty() || workbench::capture_active(current.state));
+                        if(ImGui::Button("Start"))captures.start(slot);
+                        ImGui::EndDisabled();ImGui::SameLine();
+                        ImGui::BeginDisabled(closing || !workbench::capture_active(current.state));
+                        if(ImGui::Button("Stop"))captures.session(slot).request_stop();
+                        ImGui::EndDisabled();ImGui::SameLine();
+                        ImGui::BeginDisabled(closing);
+                        if(ImGui::Button("Inspect details")) {requested_focus=slot;grid_view=false;}
+                        ImGui::EndDisabled();
+                        const auto frame=grid_frames[slot];
+                        const auto latest=captures.session(slot).status();
+                        if(grid_acquired && grid_generation==captures.generation() && frame && frame->run_id==latest.run_id) {
+                            ImGui::Text("%d x %d | frame %llu%s",frame->bgr.cols,frame->bgr.rows,static_cast<unsigned long long>(frame->id),
+                                workbench::capture_active(latest.state)?"":" / retained last frame");
+                            if(frame->source.kind==workbench::SourceKind::Synthetic)ImGui::TextDisabled("%s",workbench::synthetic_scene_name(frame->source.scene));
+                            const auto space=ImGui::GetContentRegionAvail();
+                            const float scale=std::min(space.x/frame->rgb.cols,space.y/frame->rgb.rows);
+                            if(scale>0) {
+                                ImGui::Image(grid_textures[slot].id(),ImVec2(frame->rgb.cols*scale,frame->rgb.rows*scale));
+                                if(ImGui::IsItemVisible())submitted_frames[slot]=frame;
+                            }
+                        }else ImGui::TextDisabled(workbench::capture_active(latest.state)?"Waiting for a new frame...":"No retained frame");
+                        ImGui::EndChild();ImGui::PopID();
+                    }
+                    ImGui::EndTable();
+                }
+                if(grid_narrow) {
+                    // A stacked grid may scroll: exercise both visible consumers, rather than
+                    // incorrectly requiring an offscreen card to count as displayed.
+                    if(grid_phase==0 && captures.session(0).status().stats.display_submitted>=8)ImGui::SetScrollY(ImGui::GetScrollMaxY());
+                    else if(grid_phase==2)ImGui::SetScrollY(0);
+                }
+                ImGui::EndChild();
+            }
+            if (displayed && window_visible) {
                 workbench::AnalysisRequest request{displayed,reference,{},noise_token,static_confirmed,software_wb,status.controls};
                 request.context_id=detail_context;
                 if (roi_enabled) request.roi=cv::Rect(roi_values[0],roi_values[1],roi_values[2],roi_values[3]);
@@ -518,8 +639,33 @@ int main(int argc, char** argv) {
             int width=0,height=0; glfwGetFramebufferSize(desktop.window,&width,&height);
             glViewport(0,0,width,height); glClearColor(.04f,.05f,.07f,1); glClear(GL_COLOR_BUFFER_BIT);
             ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-            if (image_submitted && width>0 && height>0) capture.record_display_submission(shown);
+            if (window_visible && image_submitted && width>0 && height>0) capture.record_display_submission(shown);
+            if(window_visible && width>0 && height>0)for(std::size_t slot=0;slot<captures.size();++slot)
+                if(submitted_frames[slot])captures.session(slot).record_display_submission(submitted_frames[slot]);
             glfwSwapBuffers(desktop.window);
+            if(grid_smoke) {
+                const auto a=captures.session(0).status(),b=captures.session(1).status();
+                if((!a.error.empty() && !(grid_error && grid_phase<2)) || !b.error.empty())throw std::runtime_error("Grid smoke capture error.");
+                if(grid_error && grid_phase==0 && a.state==workbench::CaptureState::Error && b.stats.display_submitted>=8) {
+                    if(a.error.find("INJECTED")==std::string::npos || !a.latest)throw std::runtime_error("Missing injected fault evidence.");
+                    grid_presented={a.stats.display_submitted,b.stats.display_submitted};grid_peer_count=b.stats.captured;grid_phase=1;
+                }else if(!grid_error && grid_phase==0 && a.stats.display_submitted>=8 && b.stats.display_submitted>=8) {
+                    grid_presented={a.stats.display_submitted,b.stats.display_submitted};grid_peer_count=b.stats.captured;
+                    captures.session(0).request_stop();grid_phase=1;
+                }else if(grid_phase==1 && !workbench::capture_active(a.state) && b.stats.captured>=grid_peer_count+5) {
+                    if(!captures.start(0))throw std::runtime_error("Grid smoke restart failed.");grid_phase=2;
+                }else if(grid_phase==2 && a.run_id==2 && a.stats.display_submitted>=8 && b.run_id==1) {
+                    requested_focus=1;grid_view=false;grid_phase=3;
+                }else if(grid_phase==3 && focus==1 && analysis && analysis->request.context_id==detail_context &&
+                    analysis->request.frame->source.scene==workbench::SyntheticScene::FocusChart) {
+                    workbench::save_analysis(*analysis,"captures/grid-smoke-detail");grid_smoke_saved=true;
+                    captures.request_stop_all();grid_phase=4;
+                }else if(grid_phase==4 && !captures.any_active())glfwSetWindowShouldClose(desktop.window,GLFW_TRUE);
+                if(workbench::Clock::now()-launched>std::chrono::seconds(20)) {
+                    std::cerr<<"Grid smoke phase "<<grid_phase<<" submissions "<<a.stats.display_submitted<<"/"<<b.stats.display_submitted<<'\n';
+                    throw std::runtime_error("Grid smoke timeout.");
+                }
+            }
             if(controls_smoke && analysis && status.controls && status.state==workbench::CaptureState::Running) {
                 const auto& cs=*status.controls;
                 if(control_smoke_phase==0) {
@@ -561,6 +707,14 @@ int main(int argc, char** argv) {
             }
         }
         captures.stop_all();
+        if(grid_smoke) {
+            if(!grid_smoke_saved || grid_phase!=4 || (grid_narrow && !narrow_layout_seen))throw std::runtime_error("Grid smoke incomplete.");
+            std::cout<<"Grid GUI smoke passed: "<<(grid_webcam?"one real webcam + synthetic peer":"two synthetic sources")
+                <<", initial per-slot display submissions "<<grid_presented[0]<<"/"<<grid_presented[1]
+                <<(grid_error?", injected synthetic read error/recovery":", independent stop/restart")
+                <<(grid_narrow?", verified single-column layout":"")
+                <<", inspect context, export and clean shutdown. Two real cameras unverified.\n";
+        }
         if(controls_smoke && !control_smoke_saved)throw std::runtime_error("Controls smoke missing export.");
         if(controls_smoke)std::cout<<"Controls GUI smoke passed: simulated AE convergence, nine-position focus sweep/readback restore, software WB, JSON/PNG, clean shutdown.\n";
         if (smoke && (!smoke_saved || !captures.session(0).status().stats.display_submitted)) throw std::runtime_error("GUI smoke missing export or display submission.");

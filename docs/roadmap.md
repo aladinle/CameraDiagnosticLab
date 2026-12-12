@@ -19,13 +19,13 @@ M1–7 Windows webcam validation was authorized separately from M8 on 2026-12-10
 
 ## Multi-Camera Testing (separate from Milestone 8)
 
-The user approved this plan and authorized implementation of MC1 on 2026-12-10. Deliver one stage at a time; The user approved MC1 publication and authorized MC2 on 2026-12-11; MC2 publication and MC3 implementation were approved on 2026-12-11; later stages still wait.
+The user approved this plan and authorized implementation of MC1 on 2026-12-10. Deliver one stage at a time; The user approved MC1 publication and authorized MC2 on 2026-12-11; MC2 was published as f7d0926 and MC3 publication and MC4 implementation were approved on 2026-12-11; later stages still wait.
 
 | Stage | Scope | State |
 |---|---|---|
 | MC1 — Camera Discovery and Selection | Windows list/identity, select up to two devices, duplicate/unknown guards, identity-aware refresh; one preview | Implemented and independently reviewed on codex/camera-discovery-selection; accepted and published as 03a7294 on 2026-12-11. One real camera tested; multi-device cases use fixtures. |
-| MC2 — Concurrent Capture | Independent capture pipelines and individual/all lifecycle controls | Implemented on codex/concurrent-camera-capture; verified/reviewed with one real + simulated peer and synthetic pairs; accepted for publication on 2026-12-11 |
-| MC3 — Multi-Camera Viewer | Grid preview and per-camera diagnostics | Planned |
+| MC2 — Concurrent Capture | Independent capture pipelines and individual/all lifecycle controls | Implemented on codex/concurrent-camera-capture; verified/reviewed with one real + simulated peer and synthetic pairs; accepted and published as f7d0926 on 2026-12-11 |
+| MC3 — Multi-Camera Viewer | Grid preview and per-camera diagnostics | Implemented on codex/multi-camera-viewer; verified and independently reviewed; accepted for publication on 2026-12-11 |
 | MC4 — Per-Camera Analysis and Controls | Isolated ROI/reference/noise/WB/control routing | Planned |
 | MC5 — Group Diagnostics and Reporting | Parallel supervised checks, grouped evidence/history/reports | Planned |
 | MC6 — Hardware Validation and Delivery | Actual two-camera lifecycle/disconnect/soak/resource checks and independent review | Planned |

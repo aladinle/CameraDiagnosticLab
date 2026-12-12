@@ -251,3 +251,13 @@ Independent workers do not imply the library backend has no shared state. Review
 Each session can produce run_id=1/frame_id=1, so those numbers alone cannot route a shared detail analyzer. MC2 uses a separate UI context generation, clears transient detail state and suppresses late results. Noise accumulation resets with context; it is not allowed to reuse another slot's completed measurement. Controls stay routed to the inspected CaptureSession, while persistent per-camera tools wait for MC4.
 
 Exercise: explain why a Start All return count is not proof two streams are healthy; why a simulated queue skip is not USB transport loss; and why a webcam plus a synthetic peer is useful integration evidence but cannot qualify two physical cameras.
+
+## Session 29: multi-camera display accounting
+
+MC3 adds two bounded preview textures on the context thread; capture/processing remain in MC2 workers. A display mailbox is consumed once per visible slot, and actual image drawing is recorded against that slot, independently of the focused analyzer. Queue evictions, consumer replacements and CPU submissions describe application behavior, not camera/USB losses or exposure synchronization.
+
+A stopped card retains its last immutable image. After restart or source reconfiguration, generation/run checks prevent an old texture from being attributed to a new source; mode transitions wait for a fresh grid acquisition. The focused Details panel retains its context fence. A missing timing sample is unavailable, not measured zero.
+
+The first single-column smoke incorrectly required a card outside the viewport to have display submissions and timed out. The corrected test scrolls to each card; it tests visible rendering rather than weakening accounting. Separate smokes cover two synthetic sources, explicitly injected synthetic read failure/recovery and one physical webcam plus a synthetic peer. Only the latter accesses hardware, and it still does not prove two-camera USB/driver reliability.
+
+Exercise: explain why an offscreen card can keep capturing while showing consumer skips; why another camera's frame must never increment the focused session's submission counter; and what additional evidence is required for exposure-synchronized or two-physical-camera claims.

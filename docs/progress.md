@@ -1,6 +1,18 @@
 # Progress — 2026-12-11
 
-## MC2 — Concurrent Capture (current task)
+## MC3 — Multi-Camera Viewer (current task)
+
+The user approved MC2 publication and MC3 implementation on 2026-12-11. MC2 was committed as `f7d09264d7f83e0c7acdc70d6bc22faf22ea2c31`, fast-forward merged/pushed to main and remote-verified. The user accepted MC3 review and approved its publication on 2026-12-11, then authorized MC4 Per-Camera Analysis and Controls. MC3 was developed on `codex/multi-camera-viewer`; MC5–6 and Milestone 8 remain outside current scope.
+
+Implemented default Grid view with one bounded frame/texture cache per slot, raw aspect-preserving previews, automatic two-column/single-column layout and scrollable cards. Cards show source/simulation labels, current lifecycle, FPS, captured/processed frames, queue/processing drops/consumer skips, CPU processing/display timings, errors, last-frame retention and independent Start/Stop/Inspect. Source setup collapses while any stream runs, preserving space. Details reuses the existing analysis/control panel and MC2 context fence. No per-camera persistent analysis, synchronized exposures or group-report schema is added.
+
+Each visible Grid slot is acquired once per UI loop and rendered with its own texture on the context thread; actual image submissions are recorded against the correct CaptureSession. Generation/run/transition checks suppress old caches after source changes/restart/mode changes. Minimized/closing windows do not acquire/upload grid frames or record display submissions; hidden analysis requests are paused. Backend DSHOW locking/blocking limits remain inherited from MC2.
+
+Verification: Windows Release build and unchanged headless CTest 9/9 passed (22.43s). Existing analyzer GUI smoke passed (65 renders/32 distinct); controls smoke passed (simulated AE/focus/WB). Grid smokes passed for two synthetic sources (initial display submissions9/8), injected synthetic error/recovery (9/9), one actual webcam plus synthetic peer (8/24) and requested820x1000 single-column layout with scrolling (16/8). Each checks stop/restart isolation, context-routed Details export and clean shutdown. An initial narrow smoke timed out because it incorrectly expected an offscreen card to submit images; the corrected test scrolls to each card, preserving actual display accounting. Native visual checks confirmed two aspect-correct previews, diagnostics, retained stopped frame while peer advanced, Inspect routing and normal close with a running peer. Only one real webcam is available: two physical cameras and Linux GUI are not verified. MC3 changes only the GUI translation unit; Linux headless code is unchanged and was not rerun for this stage.
+
+See [MC3 delivery](investigations/011-multi-camera-viewer.md). Private logs/evidence remain ignored under captures/mc3-validation. Independent code and final documentation review completed with no remaining actionable findings. Fault-label review correction rebuilt and passed its focused GUI smoke; verification-summary.json records the executed checks. Reviewer did not execute tests/UI/hardware.
+
+## MC2 — Concurrent Capture (published)
 
 The user accepted MC1 and authorized its merge plus MC2 implementation on 2026-12-11. MC1 was committed/published and remote-verified on main as `03a729485097ac83ef63e9ebaae4ee7071680bd7`. The user approved merging/publishing MC2 on 2026-12-11 and authorized MC3 Multi-Camera Viewer. MC2 was developed on `codex/concurrent-camera-capture`; publication is being performed under that approval. MC4–6 and Milestone 8 remain outside current implementation scope.
 
@@ -80,7 +92,7 @@ Initial DrvFS/NTFS builds succeeded with GNU Make clock-skew warnings. A /tmp bu
 
 ## Exact next task
 
-MC1 implementation, scoped verification and independent review are complete. The user approved MC1 publication and MC2 implementation on 2026-12-11. MC1 is published as 03a7294. MC2 verification and independent review are complete with the documented limits; the user approved MC2 publication and MC3 implementation on 2026-12-11. Publish MC2, then develop/review MC3 on a separate branch. The prior real-webcam validation is published on main. Milestone 8 still requires explicit authorization, suitable hardware/driver documentation and a separately approved sensor-driver change/validation plan. Do not push or merge the validation fixes without user approval.
+MC1 implementation, scoped verification and independent review are complete. The user approved MC1 publication and MC2 implementation on 2026-12-11. MC1 is published as 03a7294. MC2 verification and independent review are complete with the documented limits; the user approved MC2 publication and MC3 implementation on 2026-12-11. MC2 is published as f7d0926. MC3 implementation, scoped verification and independent review are complete. The user approved MC3 publication and MC4 implementation on 2026-12-11. Publish MC3, then develop and review MC4 separately. The prior real-webcam validation is published on main. Milestone 8 still requires explicit authorization, suitable hardware/driver documentation and a separately approved sensor-driver change/validation plan. Do not push or merge the validation fixes without user approval.
 
 Guide: docs/linux-backend.md. Investigation: docs/investigations/007-linux-v4l2-backend.md.
 
