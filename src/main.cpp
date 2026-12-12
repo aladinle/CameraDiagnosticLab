@@ -4,6 +4,7 @@
 #include "workbench/report.hpp"
 #include "workbench/controls_ui.hpp"
 #include "workbench/camera_devices.hpp"
+#include "workbench/capture_group.hpp"
 #include <array>
 #include <cmath>
 #include <cfloat>
@@ -111,7 +112,10 @@ int main(int argc, char** argv) {
         Desktop desktop; desktop.initialize();
         Texture texture, reference_texture, wb_texture;
         workbench::ControlPanel control_panel;
-        workbench::CaptureSession capture;
+        workbench::CaptureGroup captures;
+        std::size_t focus=0, requested_focus=0;
+        std::uint64_t detail_context=0, configured_generation=0;
+        bool two_synthetic=false;
         workbench::AnalysisSession analyzer;
         int selection = 0, camera_index = 0, scene = 0;
 #ifdef _WIN32
@@ -144,12 +148,12 @@ int main(int argc, char** argv) {
         if (smoke) {
             workbench::SourceConfig config;
             config.scene = workbench::SyntheticScene::StaticNoise;
-            capture.start(config); scene = 1; static_confirmed = true; noise_token = 1;
+            captures.configure({config}); configured_generation=captures.generation();captures.start(0); scene = 1; static_confirmed = true; noise_token = 1;
             roi_enabled = true; roi_values[0]=32; roi_values[1]=32; roi_values[2]=128; roi_values[3]=128;
         }
         if(controls_smoke) {
             workbench::SourceConfig config;config.scene=workbench::SyntheticScene::FocusChart;
-            capture.start(config);scene=2;static_confirmed=true;software_wb=true;
+            captures.configure({config});configured_generation=captures.generation();captures.start(0);scene=2;static_confirmed=true;software_wb=true;
         }
         while (true) {
             glfwPollEvents();
@@ -160,15 +164,24 @@ int main(int argc, char** argv) {
                 camera_message=removed ? "Some selections were removed: device missing, identity ambiguous, or refresh failed." : "Camera list refreshed.";
             }
 #endif
+            if(requested_focus>=captures.size())requested_focus=0;
+            if(focus!=requested_focus || configured_generation!=captures.generation()) {
+                focus=requested_focus;configured_generation=captures.generation();++detail_context;
+                displayed.reset();reference.reset();uploaded.reset();reference_uploaded.reset();wb_uploaded.reset();
+                last_request={};requested=false;roi_enabled=false;dragging=false;static_confirmed=false;software_wb=false;
+                noise_token=0;last_size={};last_run=0;control_panel={};
+            }
+            auto& capture=captures.session(focus);
             auto status = capture.status();
             const bool active = status.state == workbench::CaptureState::Starting ||
                 status.state == workbench::CaptureState::Running || status.state == workbench::CaptureState::Stopping;
-            if (glfwWindowShouldClose(desktop.window) && !closing) { closing=true; capture.request_stop(); }
+            const bool any_active=captures.any_active();
+            if (glfwWindowShouldClose(desktop.window) && !closing) { closing=true; captures.request_stop_all(); }
             if (saving.valid() && saving.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                 try { save_message = "Saved: " + saving.get().u8string(); }
                 catch (const std::exception& e) { save_message = std::string("Save failed: ") + e.what(); }
             }
-            if (closing && !active && !saving.valid()
+            if (closing && !any_active && !saving.valid()
 #ifdef _WIN32
                 && !discovery.busy()
 #endif
@@ -181,7 +194,7 @@ int main(int argc, char** argv) {
             }
             auto analysis_status = analyzer.status();
             auto analysis = analysis_status.latest;
-            if (analysis && (!displayed || analysis->request.frame->run_id != displayed->run_id)) analysis.reset();
+            if (analysis && (!displayed || analysis->request.frame->run_id != displayed->run_id || analysis->request.context_id!=detail_context)) analysis.reset();
             auto shown = analysis ? analysis->request.frame : nullptr;
             if (shown && shown!=uploaded) { texture.upload(shown->rgb); uploaded=shown; }
             if(analysis && analysis->white_balance && analysis!=wb_uploaded) {wb_texture.upload(analysis->white_balance_rgb);wb_uploaded=analysis;}
@@ -195,9 +208,9 @@ int main(int argc, char** argv) {
             const auto* viewport = ImGui::GetMainViewport();
             ImGui::SetNextWindowPos(viewport->WorkPos); ImGui::SetNextWindowSize(viewport->WorkSize);
             ImGui::Begin("Workbench",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoSavedSettings);
-            ImGui::TextColored(ImVec4(.3f,.8f,.9f,1),"CAMERA LAB / CAMERA SELECTION");
-            ImGui::TextDisabled("Select cameras; MC1 previews one selected camera at a time");
-            ImGui::BeginDisabled(active || closing);
+            ImGui::TextColored(ImVec4(.3f,.8f,.9f,1),"CAMERA LAB / CONCURRENT CAPTURE");
+            ImGui::TextDisabled("Two independent capture slots; inspect one stream at a time (grid preview is MC3)");
+            ImGui::BeginDisabled(any_active || closing);
             ImGui::SetNextItemWidth(ImGui::GetFontSize()*18);
 #ifdef __linux__
             const char* sources[]={"Synthetic","Webcam / V4L2"};
@@ -216,6 +229,7 @@ int main(int argc, char** argv) {
                 ImGui::SetNextItemWidth(ImGui::GetFontSize()*21);
                 const char* scenes[]={"Moving color bars","Static gray + simulated noise","Static focus chart"};
                 ImGui::Combo("Scene",&scene,scenes,3);
+                ImGui::Checkbox("Two synthetic streams (simulation)",&two_synthetic);
                 if (scene==1) { ImGui::SetNextItemWidth(ImGui::GetFontSize()*12); ImGui::SliderFloat("Sigma DN (seed 12345)",&sigma,0,32,"%.1f"); }
             }
 #ifdef __linux__
@@ -223,7 +237,7 @@ int main(int argc, char** argv) {
 #endif
 #ifdef _WIN32
             if(selection==1) {
-                if(!discovery_requested && !closing && !active) {
+                if(!discovery_requested && !closing && !any_active) {
                     discovery_requested=true;
                     try {discovery.refresh();}catch(const std::exception& e){camera_message=e.what();}
                 }
@@ -237,7 +251,7 @@ int main(int argc, char** argv) {
                 if(!camera_message.empty())ImGui::TextWrapped("%s",camera_message.c_str());
                 if(!cameras.catalog().error.empty())ImGui::TextWrapped("Camera list: %s",cameras.catalog().error.c_str());
                 if(cameras.catalog().complete && cameras.catalog().devices.empty())ImGui::TextUnformatted("No video capture devices found. Connect a camera and Refresh.");
-                ImGui::Text("Selected %zu/%zu. Choose Preview for the single active stream.",cameras.selected().size(),workbench::CameraSelection::capacity);
+                ImGui::Text("Selected %zu/%zu. Inspect one stream while both may capture.",cameras.selected().size(),workbench::CameraSelection::capacity);
                 ImGui::BeginChild("Camera choices",ImVec2(0,ImGui::GetFontSize()*6),ImGuiChildFlags_Borders);
                 for(std::size_t i=0;i<cameras.catalog().devices.size();++i) {
                     const auto& device=cameras.catalog().devices[i];
@@ -250,7 +264,10 @@ int main(int argc, char** argv) {
                     ImGui::Text("%s (index %d)",device.name.c_str(),device.index);
                     if(valid && chosen) {
                         ImGui::SameLine();
-                        if(ImGui::RadioButton("Preview",cameras.preview()==device.identity))cameras.set_preview(device.identity);
+                        if(ImGui::RadioButton("Preview",cameras.preview()==device.identity)) {
+                            cameras.set_preview(device.identity);
+                            requested_focus=static_cast<std::size_t>(std::find(cameras.selected().begin(),cameras.selected().end(),device.identity)-cameras.selected().begin());
+                        }
                     }
                     if(!valid)ImGui::TextWrapped("Unavailable: missing/duplicate identity, ambiguous index, or incomplete listing.");
                     if(!device.identity.empty() && ImGui::TreeNode("Device identifier")) {
@@ -260,36 +277,70 @@ int main(int argc, char** argv) {
                 }
                 ImGui::EndChild();
             }
-            const auto* preview_camera=cameras.find(cameras.preview());
-            ImGui::BeginDisabled(selection==1 && (discovery.busy() || !preview_camera));
 #endif
-            if (ImGui::Button("Start capture")) {
-                workbench::SourceConfig config;
-                config.kind=selection==0 ? workbench::SourceKind::Synthetic : workbench::SourceKind::Webcam;
-                config.camera_index=camera_index;
+            if(!any_active && !closing
 #ifdef _WIN32
-                if(selection==1 && preview_camera) {
-                    config.camera_index=preview_camera->index;
-                    config.expected_device_identity=preview_camera->identity;
-                }
+                && !discovery.busy()
 #endif
+                ) {
+                std::vector<workbench::SourceConfig> sources_to_prepare;
+                if(selection==0) {
+                    workbench::SourceConfig config;
+                    config.scene=scene==1 ? workbench::SyntheticScene::StaticNoise : scene==2 ? workbench::SyntheticScene::FocusChart : workbench::SyntheticScene::MovingBars;
+                    config.noise_sigma=sigma;sources_to_prepare.push_back(config);
+                    if(two_synthetic) {++config.seed;sources_to_prepare.push_back(config);}
+                }else {
+#ifdef _WIN32
+                    for(const auto& identity:cameras.selected())if(const auto* c=cameras.find(identity)) {
+                        workbench::SourceConfig config;config.kind=workbench::SourceKind::Webcam;
+                        config.camera_index=c->index;config.expected_device_identity=c->identity;sources_to_prepare.push_back(config);
+                    }
+#else
+                    workbench::SourceConfig config;config.kind=workbench::SourceKind::Webcam;config.camera_index=camera_index;
 #ifdef __linux__
-                if(selection==1)config.device_path=device_path;
+                    config.device_path=device_path;
 #endif
-                config.scene=scene==1 ? workbench::SyntheticScene::StaticNoise : scene==2 ? workbench::SyntheticScene::FocusChart : workbench::SyntheticScene::MovingBars;
-                config.noise_sigma=sigma;
-                capture.start(config);
+                    sources_to_prepare.push_back(config);
+#endif
+                }
+                captures.configure(std::move(sources_to_prepare));
             }
-#ifdef _WIN32
             ImGui::EndDisabled();
+            if(!captures.error().empty())ImGui::TextWrapped("Capture setup: %s",captures.error().c_str());
+            const bool preparing=
+#ifdef _WIN32
+                discovery.busy();
+#else
+                false;
 #endif
-            ImGui::EndDisabled(); ImGui::SameLine();
-            ImGui::BeginDisabled(!active || closing);
-            if (ImGui::Button("Stop")) capture.request_stop();
-            ImGui::EndDisabled(); ImGui::SameLine();
-            ImGui::Text("%s | %.1f capture fps",workbench::state_name(status.state),status.fps);
-            if (!status.error.empty()) ImGui::TextWrapped("Pipeline error: %s. Check/reconnect source, then Start again.",status.error.c_str());
-            if (closing) ImGui::TextUnformatted("Closing: waiting for capture and pending save...");
+            ImGui::BeginDisabled(closing || captures.size()==0 || preparing || !captures.error().empty());
+            if(ImGui::Button("Start All"))captures.start_all();
+            ImGui::EndDisabled();ImGui::SameLine();
+            ImGui::BeginDisabled(closing || !any_active);
+            if(ImGui::Button("Stop All"))captures.request_stop_all();
+            ImGui::EndDisabled();
+            for(std::size_t slot=0;slot<captures.size();++slot) {
+                ImGui::PushID(static_cast<int>(slot));
+                const auto slot_status=captures.session(slot).status();const auto& source=captures.source(slot);
+                ImGui::BeginDisabled(closing);
+                if(ImGui::RadioButton("Inspect",requested_focus==slot))requested_focus=slot;
+                ImGui::EndDisabled();ImGui::SameLine();
+                ImGui::Text("Slot %zu / %s%s | %s | %.1f fps | captured %llu",slot+1,
+                    source.kind==workbench::SourceKind::Synthetic ? "SYNTHETIC" : "WEBCAM",
+                    source.kind==workbench::SourceKind::Synthetic ? " (simulation)" : "",
+                    workbench::state_name(slot_status.state),slot_status.fps,static_cast<unsigned long long>(slot_status.stats.captured));
+                ImGui::SameLine();ImGui::BeginDisabled(closing || preparing || !captures.error().empty() || workbench::capture_active(slot_status.state));
+                if(ImGui::Button("Start"))captures.start(slot);
+                ImGui::EndDisabled();ImGui::SameLine();
+                ImGui::BeginDisabled(closing || !workbench::capture_active(slot_status.state));
+                if(ImGui::Button("Stop"))captures.session(slot).request_stop();
+                ImGui::EndDisabled();
+                if(source.kind==workbench::SourceKind::Webcam)ImGui::Text("Camera index %d",source.camera_index);
+                if(!slot_status.error.empty())ImGui::TextWrapped("Slot %zu error: %s",slot+1,slot_status.error.c_str());
+                ImGui::PopID();
+            }
+            ImGui::Text("Details: slot %zu. Switching resets ROI/reference/WB/noise settings; background capture continues.",focus+1);
+            if (closing) ImGui::TextUnformatted("Closing: waiting for all capture workers, discovery and pending save...");
             if (ImGui::CollapsingHeader("Pipeline diagnostics")) {
                 const auto& s=status.stats;
                 ImGui::Text("Queue %zu/%zu (peak %zu) | captured %llu / processed %llu",s.queue_depth,workbench::CaptureSession::queue_capacity,s.queue_high_water,
@@ -303,7 +354,7 @@ int main(int argc, char** argv) {
             }
             ImGui::TextUnformatted("Output directory"); ImGui::SameLine();
             ImGui::SetNextItemWidth(-1); ImGui::InputText("##output",output,sizeof(output));
-            ImGui::BeginDisabled(!analysis || !analysis->metrics || saving.valid() || closing);
+            ImGui::BeginDisabled(!analysis || !analysis->metrics || saving.valid() || closing || requested_focus!=focus || configured_generation!=captures.generation());
             if (ImGui::Button("Export PNG + metrics JSON")) {
                 auto result=analysis; auto directory=std::filesystem::u8path(output);
                 saving=std::async(std::launch::async,[result,directory]{ return workbench::save_analysis(*result,directory); });
@@ -314,7 +365,9 @@ int main(int argc, char** argv) {
             ImGui::Separator();
             const float left_width=std::min(ImGui::GetFontSize()*30,ImGui::GetContentRegionAvail().x*.43f);
             ImGui::BeginChild("Measurements",ImVec2(left_width,0),ImGuiChildFlags_Borders);
+            ImGui::BeginDisabled(requested_focus!=focus || configured_generation!=captures.generation());
             control_panel.draw(capture,status,static_confirmed,closing);
+            ImGui::EndDisabled();
             ImGui::Separator();
             ImGui::Checkbox("Software WB / gray-world (post-capture)",&software_wb);
             ImGui::TextWrapped("Software channel scaling changes a derived image; it is not physical white balance control or ISP tuning.");
@@ -454,6 +507,7 @@ int main(int argc, char** argv) {
             ImGui::EndChild();
             if (displayed && !closing) {
                 workbench::AnalysisRequest request{displayed,reference,{},noise_token,static_confirmed,software_wb,status.controls};
+                request.context_id=detail_context;
                 if (roi_enabled) request.roi=cv::Rect(roi_values[0],roi_values[1],roi_values[2],roi_values[3]);
                 if (!requested || request.frame!=last_request.frame || request.reference!=last_request.reference || request.roi!=last_request.roi ||
                     request.noise_request!=last_request.noise_request || request.static_scene_confirmed!=last_request.static_scene_confirmed || request.software_white_balance!=last_request.software_white_balance || request.session_controls!=last_request.session_controls) {
@@ -506,10 +560,10 @@ int main(int argc, char** argv) {
                 if (workbench::Clock::now()-launched>std::chrono::seconds(15)) throw std::runtime_error("Analyzer GUI smoke timeout.");
             }
         }
-        capture.stop();
+        captures.stop_all();
         if(controls_smoke && !control_smoke_saved)throw std::runtime_error("Controls smoke missing export.");
         if(controls_smoke)std::cout<<"Controls GUI smoke passed: simulated AE convergence, nine-position focus sweep/readback restore, software WB, JSON/PNG, clean shutdown.\n";
-        if (smoke && (!smoke_saved || !capture.status().stats.display_submitted)) throw std::runtime_error("GUI smoke missing export or display submission.");
+        if (smoke && (!smoke_saved || !captures.session(0).status().stats.display_submitted)) throw std::runtime_error("GUI smoke missing export or display submission.");
         if (smoke) std::cout<<"Analyzer GUI smoke passed: "<<rendered_frames<<" renders, "<<distinct_frames<<" distinct frames, ROI/reference/32-frame noise/PNG/JSON, clean shutdown.\n";
         return 0;
     } catch (const std::exception& e) { std::cerr<<"Workbench error: "<<e.what()<<'\n'; return 1; }

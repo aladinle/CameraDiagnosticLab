@@ -11,6 +11,7 @@ struct AnalysisRequest {
     bool static_scene_confirmed = false;
     bool software_white_balance = false;
     std::shared_ptr<const ControlState> session_controls;
+    std::uint64_t context_id = 0; // UI detail-generation fence; echoed on results, not physical camera identity.
 };
 struct AnalysisResult {
     AnalysisRequest request;

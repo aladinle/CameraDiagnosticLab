@@ -21,6 +21,7 @@ AnalysisStatus AnalysisSession::status() const { std::lock_guard<std::mutex> loc
 void AnalysisSession::run() {
     TemporalNoise noise;
     std::uint64_t noise_request = 0;
+    std::uint64_t context_id = 0;
     std::shared_ptr<const ControlState> noise_controls;
     std::shared_ptr<const Frame> cached_reference;
     std::optional<cv::Rect> cached_roi;
@@ -35,8 +36,9 @@ void AnalysisSession::run() {
         }
         auto result = std::make_shared<AnalysisResult>();
         result->request = request;
-        if (request.noise_request != noise_request) {
+        if (request.noise_request != noise_request || request.context_id != context_id) {
             noise.reset();noise_controls.reset(); noise_request = request.noise_request;
+            context_id=request.context_id;
         }
         try {
             result->metrics = analyze_image(request.frame->bgr, request.roi);

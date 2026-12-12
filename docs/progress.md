@@ -1,6 +1,18 @@
 # Progress — 2026-12-11
 
-## MC1 — Camera Discovery and Selection (current task)
+## MC2 — Concurrent Capture (current task)
+
+The user accepted MC1 and authorized its merge plus MC2 implementation on 2026-12-11. MC1 was committed/published and remote-verified on main as `03a729485097ac83ef63e9ebaae4ee7071680bd7`. The user approved merging/publishing MC2 on 2026-12-11 and authorized MC3 Multi-Camera Viewer. MC2 was developed on `codex/concurrent-camera-capture`; publication is being performed under that approval. MC4–6 and Milestone 8 remain outside current implementation scope.
+
+Implemented a fixed two-slot CaptureGroup reusing independent CaptureSession workers/queues/stats/control state. Start/Stop each slot and Start All/Stop All are available; Start All leaves already-active slots alone. All stop requests precede joining. Selection changes require all slots terminal, reject duplicate endpoints/identities and unknown concurrent webcam identities, and release retained prior-slot data only after cleanup. GUI still inspects one stream at a time; switching/resetting configuration clears its ROI/reference/WB/noise/detail controls and fences stale analysis by context ID. Per-camera persistent analysis/grid/group reports are deferred.
+
+Independent review found a pinned OpenCV DSHOW singleton race. Windows source lifecycle now holds an exclusive backend shared_mutex; distinct frame reads take shared locks and can overlap. Numeric-index reservations reject duplicate Workbench source opens. This guards shared setup/read fields, but a wedged read/setup or lock contention can delay another camera's lifecycle. This is not process fault isolation, a hard shutdown deadline, exposure synchronization or proof of USB bandwidth. Linux manual single-camera selection is preserved; Linux hardware/GUI remain unverified.
+
+Verification so far: Windows build and final headless CTest 9/9 passed (22.63s). Real webcam + labeled synthetic peer ran concurrently, duplicate webcam open was rejected, synthetic stop/restart did not stop webcam, and both joined; webcam captured/processed 133 frames, restarted simulated peer 151, queue peaks one, no processing drops. This is NOT two real cameras. Native GUI exercised two synthetic streams, Start All, Inspect switch with reference clearing, individual stop/restart while the peer advanced, Stop All, source reconfiguration to a real webcam, real preview and normal close while active. Existing GUI analyzer and simulated-controls smokes passed. Final Linux build/CTest 11/11 passed (20.35s). A later destructor regression passed focused checks on Windows (1.19s) and Linux (0.52s); final GUI-only invalid-configuration Start guard rebuilt. Independent final review found no remaining actionable code issue. Only one real camera is available.
+
+See [MC2 delivery](investigations/010-concurrent-capture.md). Private images/evidence remain ignored under captures/mc2-validation.
+
+## MC1 — Camera Discovery and Selection (published)
 
 The user accepted MC1 review and approved merging/publishing MC1 to main on 2026-12-11, then authorized MC2 Concurrent Capture. MC1 was developed on `codex/camera-discovery-selection`. MC3–6 and Milestone 8 are outside the current implementation scope.
 
@@ -68,7 +80,7 @@ Initial DrvFS/NTFS builds succeeded with GNU Make clock-skew warnings. A /tmp bu
 
 ## Exact next task
 
-MC1 implementation, scoped verification and independent review are complete. The user approved MC1 publication and MC2 implementation on 2026-12-11. Publish MC1, then implement and review MC2 on a separate development branch. The prior real-webcam validation is published on main. Milestone 8 still requires explicit authorization, suitable hardware/driver documentation and a separately approved sensor-driver change/validation plan. Do not push or merge the validation fixes without user approval.
+MC1 implementation, scoped verification and independent review are complete. The user approved MC1 publication and MC2 implementation on 2026-12-11. MC1 is published as 03a7294. MC2 verification and independent review are complete with the documented limits; the user approved MC2 publication and MC3 implementation on 2026-12-11. Publish MC2, then develop/review MC3 on a separate branch. The prior real-webcam validation is published on main. Milestone 8 still requires explicit authorization, suitable hardware/driver documentation and a separately approved sensor-driver change/validation plan. Do not push or merge the validation fixes without user approval.
 
 Guide: docs/linux-backend.md. Investigation: docs/investigations/007-linux-v4l2-backend.md.
 

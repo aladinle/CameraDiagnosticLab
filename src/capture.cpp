@@ -76,6 +76,13 @@ CaptureStatus CaptureSession::status() const {
     std::lock_guard<std::mutex> lock(mutex_);
     return status_;
 }
+bool CaptureSession::clear_retained() {
+    {std::lock_guard<std::mutex> lock(mutex_);
+        if(status_.state==CaptureState::Starting || status_.state==CaptureState::Running || status_.state==CaptureState::Stopping)return false;
+    }
+    if(worker_.joinable())worker_.join(); // Terminal state is published after source release/processing join.
+    std::lock_guard<std::mutex> lock(mutex_);status_={};return true;
+}
 std::shared_ptr<const Frame> CaptureSession::acquire_display_frame() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (status_.stats.display_pending) {

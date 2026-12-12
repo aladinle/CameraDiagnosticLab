@@ -1,5 +1,9 @@
 #include "workbench/capture.hpp"
 #include "workbench/camera_devices.hpp"
+#ifdef _WIN32
+#include <set>
+#include <shared_mutex>
+#endif
 #include "workbench/processing.hpp"
 #include <algorithm>
 #include <cmath>
@@ -47,6 +51,13 @@ cv::Mat synthetic_noise_frame(std::uint64_t index, double sigma, std::uint64_t s
     return bgr; // No changing text overlay inside the measurement scene.
 }
 namespace {
+#ifdef _WIN32
+// Pinned OpenCV DSHOW uses a process-global videoInput singleton. Its setup/close
+// writes shared fields also read by retrieval. Distinct reads may overlap; lifecycle
+// must exclude all reads. A wedged backend call can therefore delay other lifecycle work.
+std::shared_mutex dshow_backend_mutex;
+std::set<int> dshow_reserved_indices;
+#endif
 class SyntheticSource final : public CaptureSource {
     std::uint64_t index_ = 0;
     SourceConfig config_;
@@ -98,13 +109,28 @@ class WebcamSource final : public CaptureSource {
     SourceConfig config_;
     cv::VideoCapture camera_; // Created, accessed, and released on capture worker.
     std::unique_ptr<NativeControls> controls_;
+#ifdef _WIN32
+    bool reserved_=false;
+#endif
 public:
     explicit WebcamSource(SourceConfig config) : config_(std::move(config)) {}
-    ~WebcamSource() override {camera_.release();controls_.reset();}
+    ~WebcamSource() override {
+#ifdef _WIN32
+        std::unique_lock<std::shared_mutex> lock(dshow_backend_mutex);
+#endif
+        camera_.release();controls_.reset();
+#ifdef _WIN32
+        if(reserved_)dshow_reserved_indices.erase(config_.camera_index);
+#endif
+    }
     void open() override {
         if (config_.camera_index < 0) throw std::runtime_error("Camera index must be zero or greater.");
 #ifdef _WIN32
+        std::unique_lock<std::shared_mutex> lock(dshow_backend_mutex);
         if(!config_.device_path.empty())throw std::runtime_error("Explicit /dev device paths require the Linux V4L2 backend.");
+        if(!dshow_reserved_indices.insert(config_.camera_index).second)
+            throw std::runtime_error("Camera index is already reserved by another workbench stream. Stop that stream before reopening.");
+        reserved_=true;
         const auto identity=dshow_device_identity(config_.camera_index);
         require_camera_identity(config_.expected_device_identity,identity);
         if(!config_.expected_device_identity.empty())require_camera_mapping(enumerate_cameras(),config_.camera_index,config_.expected_device_identity);
@@ -126,6 +152,9 @@ public:
 #endif
     }
     cv::Mat read() override {
+#ifdef _WIN32
+        std::shared_lock<std::shared_mutex> lock(dshow_backend_mutex);
+#endif
         cv::Mat image;
         if (!camera_.read(image) || image.empty())
             throw std::runtime_error("Webcam returned no frame. Check connection and restart capture.");

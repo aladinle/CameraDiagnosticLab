@@ -88,6 +88,7 @@ public:
     bool start(SourceConfig config, std::unique_ptr<CaptureSource> source = {}, Processor processor = {});
     void request_stop(); // Nonblocking; driver calls cannot be interrupted portably.
     void stop(); // Requests cancellation and joins both workers. Destructor also joins.
+    bool clear_retained(); // Owner only, terminal state only; releases last-run data without restarting.
     CaptureStatus status() const;
     bool submit_control(ControlCommand command); // Capacity eight; reject newest on overflow.
     std::shared_ptr<const Frame> acquire_display_frame();
